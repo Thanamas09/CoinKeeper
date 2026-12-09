@@ -325,3 +325,10 @@ input:focus,select:focus,textarea:focus{border-color:var(--accent);box-shadow:no
   .budget-panel .account-actions button{min-height:40px;font-size:.86rem}
   .filters select{min-width:8rem}
 }
+
+/* Fit the sign-in control alongside the existing header actions. */
+@media(max-width:680px){
+  .header-actions:has(.cloud-toggle){gap:6px;flex-wrap:wrap;justify-content:flex-end}
+  .header-actions:has(.cloud-toggle) .secondary{padding:6px 7px;font-size:10px}
+  .header-actions:has(.cloud-toggle) .local-badge{display:none}
+}

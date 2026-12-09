@@ -1,6 +1,6 @@
-# บันทึกรายรับรายจ่าย
+# CoinKeeper
 
-เว็บภาษาไทย React + TypeScript + Tailwind CSS + Vite เก็บข้อมูลจริงใน IndexedDB โดยเริ่มต้นไม่มีรายการตัวอย่าง
+เว็บภาษาไทยสำหรับบันทึกรายรับรายจ่าย ใช้ Next.js, TypeScript, Tailwind CSS, IndexedDB และ Supabase
 
 ## รันในเครื่อง
 
@@ -9,16 +9,23 @@
 ```sh
 npm install
 npm run dev
-```
-
-เปิด URL ที่ Vite แสดง (ปกติ http://127.0.0.1:5173) ใช้ origin เดิมเสมอเพื่อเข้าถึงข้อมูลชุดเดิม
-
-```sh
 npm test
 npm run build
 ```
 
-นำโฟลเดอร์ dist ไปให้บริการผ่าน static hosting ได้ ต้องเปิดผ่าน HTTP/HTTPS ไม่ใช่ดับเบิลคลิก index.html
+เปิด http://localhost:3000 การเข้าถึงข้อมูล IndexedDB เดิมต้องใช้เบราว์เซอร์ โปรไฟล์ และ origin เดิม หากย้าย origin ให้ส่งออกไฟล์ JSON จากเว็บเดิมแล้วนำเข้าที่เว็บใหม่
+
+## Google Login และข้อมูลออนไลน์
+
+โหมด **ข้อมูลในเครื่อง** ใช้ IndexedDB ตามเดิม ส่วนโหมดออนไลน์จะเปิดเมื่อเข้าสู่ระบบด้วย Google ข้อมูลเดิมใน IndexedDB สามารถส่งออก JSON จากเว็บที่ origin เดิมและนำเข้าโหมดออนไลน์หลังล็อกอินได้ รายการใน Demo ใช้ข้อมูลจำลองแยกต่างหาก
+
+1. สำหรับโปรเจกต์ Supabase ใหม่ ให้รัน `coinkeeper-schema.sql`, `coinkeeper-rls.sql`, `coinkeeper-ledger.sql` ตามลำดับใน SQL Editor หนึ่งครั้งต่อไฟล์
+2. เปิด Google Provider ใน Supabase และใส่ Callback URL ที่ Supabase แสดงใน **Authorized redirect URIs** ของ OAuth Web Client ฝั่ง Google
+3. ใน Supabase เปิด **Authentication → URL Configuration** และเพิ่ม `http://localhost:3000/auth/callback` ใน Redirect URLs
+4. คัดลอก `.env.example` เป็น `.env.local` และกรอก Project URL, Publishable key และ Secret key ของ Supabase ให้ตัวแปร `SUPABASE_SECRET_KEY` ฝั่งเซิร์ฟเวอร์ เก็บ `.env.local` นอก Git
+5. รัน `npm install` และ `npm run dev` แล้วเปิด `http://localhost:3000` ทดสอบ Google Login และบัญชีออนไลน์ก่อนนำเข้าข้อมูลจริง
+
+API บันทึกข้อมูลเป็นธุรกรรมเดียว หลังตรวจข้อมูลและยอดตามกฎของเว็บ การบันทึกจะตรวจหมายเลขเวอร์ชันก่อนเขียนเพื่อป้องกันการทับข้อมูลที่ Discord หรืออีกอุปกรณ์เพิ่งบันทึก ถ้าพบข้อมูลใหม่ให้โหลดข้อมูลล่าสุดแล้วลองอีกครั้ง เว็บในเครื่องรองรับไฟล์ JSON สูงสุด 10 MB ตามเดิม การบันทึกออนไลน์อยู่ภายใต้ขนาดคำขอของโฮสต์
 
 ## การใช้งาน
 
@@ -33,7 +40,7 @@ npm run build
 
 ยอดสะสมคิดจากรายการทั้งหมดที่บันทึก รวมรายการลงวันที่ล่วงหน้า ระบบตรวจยอดคงเหลือหลังการเปลี่ยนแปลง การแก้ไขหรือลบย้อนหลังที่ทำให้แหล่งเงินใดติดลบจะถูกปฏิเสธ
 
-ข้อมูลอยู่ในเบราว์เซอร์ โปรไฟล์ และ origin ที่ใช้ ไม่มีการเชื่อมต่อธนาคารหรือซิงก์ข้ามอุปกรณ์ ควรเก็บ JSON สำรองไว้ในที่ปลอดภัย เมื่อข้อมูลเปลี่ยนจากอีกแท็บ ให้รีเฟรชก่อนบันทึกอีกครั้ง ไฟล์นำเข้าสูงสุด 10 MB และ 100,000 รายการรวมการโอน จำนวนเงินต่อรายการ ยอดตั้งต้น และงบสูงสุด 1 พันล้านบาท
+โหมดในเครื่องเก็บข้อมูลตามเบราว์เซอร์ โปรไฟล์ และ origin โหมดออนไลน์ซิงก์ข้อมูลผ่าน Supabase และรองรับ Discord ควรเก็บ JSON สำรองไว้ในที่ปลอดภัย เมื่อข้อมูลเปลี่ยนจากอีกแท็บ ให้รีเฟรชก่อนบันทึกอีกครั้ง ไฟล์นำเข้าสูงสุด 10 MB และ 100,000 รายการรวมการโอน จำนวนเงินต่อรายการ ยอดตั้งต้น และงบสูงสุด 1 พันล้านบาท
 
 ## การทดสอบ
 
@@ -44,3 +51,14 @@ Vitest และ fake-indexeddb ครอบคลุมยอดตั้งต
 1. กด **ลองโหมด Demo** ที่แถบด้านบน แอปจะเปิด **Budget vs Actual** ของนิสิตจุฬาฯ สมมติในเดือนพฤศจิกายน 2026 พร้อมงบ 10,000 บาท ยอดจ่ายจริง 11,500 บาท และงบที่แบ่งให้แต่ละบัญชี
 2. กด **ดูรายการที่รวมในยอดจริง** เพื่อดูค่าหอ ค่าอาหาร ค่าเดินทาง และค่าอุปกรณ์การเรียน เปิด **รายการทั้งหมด** เพื่อดูเงินจากครอบครัวและรายรับจากการสอนพิเศษด้วย
 3. กด **ออกจาก Demo** เพื่อกลับไปยังข้อมูลจริง ข้อมูลตัวอย่างและการแก้ไขใน Demo อยู่ในหน่วยความจำและจะถูกล้างเมื่อออกหรือรีเฟรช
+
+## Discord และการเผยแพร่บน Vercel
+
+1. รัน `coinkeeper-discord.sql` ใน Supabase SQL Editor จากนั้นสร้าง Discord Application ใน Developer Portal เปิด **User Install** พร้อม scope `applications.commands` และเลือก **Discord Provided Link** ดู **Application ID** และ **Public Key** ใน Developer Portal
+2. ใส่ `DISCORD_APPLICATION_ID` และ `DISCORD_PUBLIC_KEY` ใน `.env.local` และตั้งค่าชื่อเดียวกันใน Vercel ใช้ `DISCORD_BOT_TOKEN` เฉพาะตอนลงทะเบียน slash command ด้วย `node --env-file=.env.local scripts/register-discord-command.mjs`
+3. เผยแพร่แอป Next.js บน Vercel **Hobby** ตั้ง Project URL, Publishable key และ Secret key ของ Supabase ใน **Environment Variables** ของ Vercel โดยเก็บ Secret key เป็นค่า Sensitive
+4. ตั้ง **Site URL** ใน Supabase เป็นโดเมนเว็บที่เผยแพร่แล้ว และเพิ่ม `https://<โดเมนเว็บ>/auth/callback` ใน Redirect URLs
+5. ตั้ง **Interactions Endpoint URL** ใน Discord Developer Portal เป็น `https://<โดเมนเว็บ>/api/discord/interactions` แล้วติดตั้งแอป Discord
+6. เข้าสู่ระบบเว็บ กดปุ่มเชื่อม Discord เพื่อรับรหัสชั่วคราว แล้วกรอกรหัสด้วย `/coin link` ใน Discord ใช้ `/coin menu` เพื่อดูยอดตามวัน เดือน หรือปี และบันทึกรายการ
+
+เว็บและ Discord ใช้สมุดบัญชีออนไลน์เดียวกัน ทดสอบด้วยรายการจำลองแล้วรีเฟรชเว็บเพื่อตรวจว่ารายการปรากฏเพียงครั้งเดียว ก่อนเปิดใช้กับข้อมูลจริง

@@ -3,3 +3,8 @@ dist/
 *.tsbuildinfo
 *.tar.gz
 outputs/
+.env*
+!.env.example
+.next/
+.vercel/
+next-env.d.ts
