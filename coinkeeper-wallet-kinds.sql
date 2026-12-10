@@ -1,0 +1,69 @@
+begin;
+
+alter table public.accounts add column wallet_kind text not null default 'spending'
+  check (wallet_kind in ('spending', 'savings', 'debt'));
+alter table public.wallets add column wallet_kind text not null default 'spending'
+  check (wallet_kind in ('spending', 'savings', 'debt'));
+
+create or replace function public.coinkeeper_write_ledger(owner_id uuid, expected_revision bigint, payload jsonb)
+returns bigint language plpgsql set search_path = '' as $$
+declare
+  next_revision bigint;
+begin
+  insert into public.ledger_revisions (user_id) values (owner_id)
+    on conflict (user_id) do nothing;
+  update public.ledger_revisions
+    set revision = revision + 1
+    where user_id = owner_id and revision = expected_revision
+    returning revision into next_revision;
+  if not found then
+    return null;
+  end if;
+
+  delete from public.account_budgets where user_id = owner_id;
+  delete from public.monthly_budgets where user_id = owner_id;
+  delete from public.transfers where user_id = owner_id;
+  delete from public.entries where user_id = owner_id;
+  delete from public.wallets where user_id = owner_id;
+  delete from public.accounts where user_id = owner_id;
+  delete from public.categories where user_id = owner_id;
+
+  insert into public.categories (user_id, id, name, kind, sort_order)
+    select owner_id, id, name, kind, sort_order
+    from jsonb_populate_recordset(null::public.categories, payload -> 'categories');
+  insert into public.accounts (
+    user_id, id, name, color, opening_satang, balance_adjustment_satang,
+    wallets_enabled, archived, sort_order, wallet_kind
+  )
+    select owner_id, id, name, color, opening_satang, balance_adjustment_satang,
+      wallets_enabled, archived, sort_order, coalesce(wallet_kind, 'spending')
+    from jsonb_populate_recordset(null::public.accounts, payload -> 'accounts');
+  insert into public.wallets (user_id, id, account_id, category_id, name, archived, sort_order, wallet_kind)
+    select owner_id, id, account_id, category_id, name, archived, sort_order, coalesce(wallet_kind, 'spending')
+    from jsonb_populate_recordset(null::public.wallets, payload -> 'wallets');
+  insert into public.entries (
+    user_id, id, kind, category_id, account_id, wallet_id, amount_satang,
+    entry_date, note, description, sort_order
+  )
+    select owner_id, id, kind, category_id, account_id, wallet_id, amount_satang,
+      entry_date, note, description, sort_order
+    from jsonb_populate_recordset(null::public.entries, payload -> 'entries');
+  insert into public.transfers (
+    user_id, id, from_account_id, from_wallet_id, to_account_id, to_wallet_id,
+    amount_satang, transfer_date, note, sort_order
+  )
+    select owner_id, id, from_account_id, from_wallet_id, to_account_id, to_wallet_id,
+      amount_satang, transfer_date, note, sort_order
+    from jsonb_populate_recordset(null::public.transfers, payload -> 'transfers');
+  insert into public.monthly_budgets (user_id, budget_month, amount_satang)
+    select owner_id, budget_month, amount_satang
+    from jsonb_populate_recordset(null::public.monthly_budgets, payload -> 'monthly_budgets');
+  insert into public.account_budgets (user_id, budget_month, account_id, amount_satang)
+    select owner_id, budget_month, account_id, amount_satang
+    from jsonb_populate_recordset(null::public.account_budgets, payload -> 'account_budgets');
+
+  return next_revision;
+end;
+$$;
+
+commit;

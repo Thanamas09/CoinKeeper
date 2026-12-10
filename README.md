@@ -19,7 +19,8 @@ npm run build
 
 โหมด **ข้อมูลในเครื่อง** ใช้ IndexedDB ตามเดิม ส่วนโหมดออนไลน์จะเปิดเมื่อเข้าสู่ระบบด้วย Google ข้อมูลเดิมใน IndexedDB สามารถส่งออก JSON จากเว็บที่ origin เดิมและนำเข้าโหมดออนไลน์หลังล็อกอินได้ รายการใน Demo ใช้ข้อมูลจำลองแยกต่างหาก
 
-1. สำหรับโปรเจกต์ Supabase ใหม่ ให้รัน `coinkeeper-schema.sql`, `coinkeeper-rls.sql`, `coinkeeper-ledger.sql` ตามลำดับใน SQL Editor หนึ่งครั้งต่อไฟล์
+1. สำหรับโปรเจกต์ Supabase ใหม่ ให้รัน `coinkeeper-schema.sql`, `coinkeeper-rls.sql`, `coinkeeper-ledger.sql`, `coinkeeper-custom-wallet-kinds.sql` ตามลำดับใน SQL Editor หนึ่งครั้งต่อไฟล์
+   ฐานข้อมูล Cloud เดิม ให้รันเฉพาะ `coinkeeper-custom-wallet-kinds.sql` เพื่อเพิ่มประเภทใหม่และประเภทที่สร้างเอง
 2. เปิด Google Provider ใน Supabase และใส่ Callback URL ที่ Supabase แสดงใน **Authorized redirect URIs** ของ OAuth Web Client ฝั่ง Google
 3. ใน Supabase เปิด **Authentication → URL Configuration** และเพิ่ม `http://localhost:3000/auth/callback` ใน Redirect URLs
 4. คัดลอก `.env.example` เป็น `.env.local` และกรอก Project URL, Publishable key และ Secret key ของ Supabase ให้ตัวแปร `SUPABASE_SECRET_KEY` ฝั่งเซิร์ฟเวอร์ เก็บ `.env.local` นอก Git

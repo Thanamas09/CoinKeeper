@@ -3,13 +3,30 @@ import {openDB} from 'idb';
 export type Kind = 'income' | 'expense';
 export type Category = {id:string; name:string; type:Kind};
 export type Location = {accountId:string; walletId?:string};
-export type Account = {id:string; name:string; color:string; opening:number; balanceAdjustment?:number; wallets:boolean; archived?:boolean};
-export type Pocket = {id:string; accountId:string; name:string; categoryId?:string; archived?:boolean};
+export const defaultWalletKind = 'spending';
+export const walletKindIcons = ['wallet','shield','piggyBank','receipt','shoppingBag','tag'] as const;
+export type WalletKindIcon = typeof walletKindIcons[number];
+export type WalletKind = {id:string; name:string; icon:WalletKindIcon};
+const defaultWalletKinds:WalletKind[] = [
+  {id:defaultWalletKind,name:'ใช้จ่าย',icon:'wallet'},
+  {id:'reserve',name:'สำรอง',icon:'shield'},
+  {id:'savings',name:'เงินออม',icon:'piggyBank'},
+  {id:'debt',name:'หนี้',icon:'receipt'},
+  {id:'splurge',name:'ฟุ่มเฟื่อย',icon:'shoppingBag'},
+];
+
+export function walletKinds(data:Pick<Data,'customWalletKinds'>) {
+  return [...defaultWalletKinds,...(data.customWalletKinds ?? [])];
+}
+
+export type Account = {id:string; name:string; color:string; opening:number; balanceAdjustment?:number; wallets:boolean; walletKind?:string; archived?:boolean};
+export type Pocket = {id:string; accountId:string; name:string; categoryId?:string; walletKind?:string; archived?:boolean};
 type Movement = {id:string; amount:number; date:string; note:string};
 export type Entry = Movement & {categoryId:string; type:Kind; description?:string; accountId?:string; walletId?:string};
 export type Transfer = Movement & {from:Location; to:Location};
 export type Data = {
   version:2; categories:Category[]; entries:Entry[]; budgets:Record<string,number>;
+  customWalletKinds?:WalletKind[];
   accountBudgets?:Record<string,Record<string,number>>;
   accounts:Account[]; wallets:Pocket[]; transfers:Transfer[];
 };
@@ -126,6 +143,20 @@ export function balances(data:Data) {
   return {accounts,available,wallets,total, at:(p:Location) => (p.walletId ? wallets.get(p.walletId) : available.get(p.accountId)) ?? 0};
 }
 
+export function walletTotals(data:Data, current = balances(data)) {
+  const totals = new Map(walletKinds(data).map(kind => [kind.id,0]));
+  function add(kind:string,amount:number) {
+    totals.set(kind,(totals.get(kind) ?? 0) + amount);
+  }
+  for (const account of data.accounts) {
+    add(account.walletKind ?? defaultWalletKind,current.at({accountId:account.id}));
+  }
+  for (const wallet of data.wallets) {
+    add(wallet.walletKind ?? defaultWalletKind,current.at({accountId:wallet.accountId,walletId:wallet.id}));
+  }
+  return totals;
+}
+
 export function setAccountBalance(data:Data, account:Account, target:number):Data {
   const current = balances(data);
   const place = {accountId:account.id};
@@ -172,10 +203,17 @@ export function validate(raw:unknown):Data {
   const {accounts,wallets,transfers} = legacy ? initial : source;
   if (![accounts,wallets,transfers].every(Array.isArray) || source.entries.length + transfers.length > 100000) invalid();
   const categoryMap = index(categories,c => validName(c.name) && isKind(c.type));
+  const customWalletKinds = legacy ? undefined : source.customWalletKinds;
+  if (customWalletKinds !== undefined) {
+    if (!Array.isArray(customWalletKinds)) invalid();
+    index(customWalletKinds,kind => validName(kind.name) && walletKindIcons.includes(kind.icon));
+  }
+  const kinds = index(walletKinds({customWalletKinds}),kind => validName(kind.name));
+  const validWalletKind = (kind:string | undefined) => kind === undefined || kinds.has(kind);
   const accountMap = index(accounts,a => validName(a.name) && /^#[0-9a-f]{6}$/i.test(a.color)
-    && validAmount(a.opening,0) && (a.balanceAdjustment === undefined || Number.isSafeInteger(a.balanceAdjustment)) && typeof a.wallets === 'boolean' && validArchived(a.archived));
+    && validAmount(a.opening,0) && (a.balanceAdjustment === undefined || Number.isSafeInteger(a.balanceAdjustment)) && typeof a.wallets === 'boolean' && validArchived(a.archived) && validWalletKind(a.walletKind));
   const walletMap = index(wallets,w => validName(w.name) && w.name.trim() !== unallocated
-    && accountMap.get(w.accountId)?.wallets === true && validArchived(w.archived)
+    && accountMap.get(w.accountId)?.wallets === true && validArchived(w.archived) && validWalletKind(w.walletKind)
     && (w.categoryId === undefined || categoryMap.has(w.categoryId)));
   function validLocation(p:Location) {
     return p && accountMap.has(p.accountId) && (p.walletId === undefined || walletMap.get(p.walletId)?.accountId === p.accountId);
@@ -211,6 +249,7 @@ export function validate(raw:unknown):Data {
     }
   }
   const result:Data = {version:2,categories,entries,budgets,accounts,wallets,transfers,
+    ...(customWalletKinds?.length ? {customWalletKinds} : {}),
     ...(accountBudgets && Object.keys(accountBudgets).length ? {accountBudgets} : {})};
   const current = balances(result);
   for (const a of accounts) checkFunds(result,{accountId:a.id},current);
@@ -247,6 +286,7 @@ export function mergeData(current:Data, incoming:Data):Data {
   Object.assign(accountBudgets,current.accountBudgets);
   return validate({
     version:2,categories,
+    customWalletKinds:combine(current.customWalletKinds ?? [],incoming.customWalletKinds ?? []),
     accounts:combine(current.accounts,incoming.accounts),
     wallets:combine(current.wallets,wallets,(a,b) => a.accountId === b.accountId),
     entries:combine(current.entries,entries),

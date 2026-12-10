@@ -1,7 +1,7 @@
 import 'fake-indexeddb/auto';
 import {openDB} from 'idb';
 import {describe,expect,it} from 'vitest';
-import {balances, cents, csv, initial, mergeData, readData, removeAccount, removeWallet, setAccountBalance, totals, validate, writeData, type Data, type Entry, type Transfer} from './data';
+import {balances, cents, csv, initial, mergeData, readData, removeAccount, removeWallet, setAccountBalance, totals, validate, walletKinds, walletTotals, writeData, type Data, type Entry, type Transfer} from './data';
 
 const base = ():Data => ({
   ...structuredClone(initial),
@@ -21,6 +21,28 @@ const expense:Entry = {...movement,...food,id:'expense',type:'expense',categoryI
 const fixture = ():Data => ({...base(),transfers:[allocation,transfer],entries:[expense]});
 
 describe('บัญชี กระเป๋า และรายงาน', () => {
+  it('เก็บประเภทที่เพิ่มเองและยอดของประเภทเมื่อนำเข้าไฟล์สำรอง', () => {
+    const data = fixture();
+    data.customWalletKinds = [{id:'travel',name:'เที่ยว',icon:'tag'}];
+    data.accounts[1].walletKind = 'travel';
+    const restored = mergeData(initial,validate(JSON.parse(JSON.stringify(data))));
+    expect(walletKinds(restored).map(kind => kind.name)).toEqual(['ใช้จ่าย','สำรอง','เงินออม','หนี้','ฟุ่มเฟื่อย','เที่ยว']);
+    expect(walletTotals(restored).get('travel')).toBe(40000);
+    expect(() => validate({...data,customWalletKinds:[]})).toThrow();
+  });
+  it('แยกยอดบัญชีและกระเป๋าย่อยโดยไม่นับเงินซ้ำ และรองรับข้อมูลเดิม', () => {
+    const data = fixture();
+    expect([...walletTotals(validate(data))]).toEqual([['spending',112500],['reserve',0],['savings',0],['debt',0],['splurge',0]]);
+    data.accounts[1].walletKind = 'debt';
+    data.wallets[0].walletKind = 'savings';
+    data.wallets[0].archived = true;
+    const validated = validate(JSON.parse(JSON.stringify(data)));
+    const current = balances(validated);
+    const split = walletTotals(validated,current);
+    expect([...split]).toEqual([['spending',50000],['reserve',0],['savings',22500],['debt',40000],['splurge',0]]);
+    expect([...split.values()].reduce((total, amount) => total + amount, 0)).toBe(current.total);
+    expect(() => validate({...data,wallets:[{...data.wallets[0],walletKind:'unknown'}]})).toThrow();
+  });
   it('ลบกระเป๋าที่มียอดโดยคืนยอดไปยังบัญชีและรักษาการโอนข้ามบัญชี', () => {
     const data = validate({...fixture(),transfers:[allocation,{...transfer,from:food}]});
     const next = validate(removeWallet(data,food.walletId));

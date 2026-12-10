@@ -1,6 +1,6 @@
 import 'server-only';
 
-import { initial, validate, type Data, type Kind } from '../data';
+import { defaultWalletKind, initial, validate, type Data, type Kind, type WalletKind } from '../data';
 import { getAdminClient } from './supabase-admin';
 
 export class LedgerConflictError extends Error {
@@ -13,12 +13,13 @@ export class InvalidLedgerError extends Error {}
 
 type LedgerRows = {
   revision: number;
+  custom_wallet_kinds?: WalletKind[];
   categories: { id: string; name: string; kind: Kind }[];
   accounts: {
     id: string; name: string; color: string; opening_satang: number;
-    balance_adjustment_satang: number; wallets_enabled: boolean; archived: boolean;
+    balance_adjustment_satang: number; wallets_enabled: boolean; archived: boolean; wallet_kind?: string;
   }[];
-  wallets: { id: string; account_id: string; category_id: string | null; name: string; archived: boolean }[];
+  wallets: { id: string; account_id: string; category_id: string | null; name: string; archived: boolean; wallet_kind?: string }[];
   entries: {
     id: string; kind: Kind; category_id: string; account_id: string | null; wallet_id: string | null;
     amount_satang: number; entry_date: string; note: string; description: string | null;
@@ -43,16 +44,17 @@ export async function loadLedger(userId: string): Promise<{ data: Data; revision
 
   const data = validate({
     version: 2,
+    customWalletKinds: rows.custom_wallet_kinds,
     categories: rows.revision === 0 && rows.categories.length === 0
       ? initial.categories
       : rows.categories.map(c => ({ id: c.id, name: c.name, type: c.kind })),
     accounts: rows.accounts.map(a => ({
       id: a.id, name: a.name, color: a.color, opening: a.opening_satang,
-      balanceAdjustment: a.balance_adjustment_satang, wallets: a.wallets_enabled, archived: a.archived,
+      balanceAdjustment: a.balance_adjustment_satang, wallets: a.wallets_enabled, archived: a.archived, walletKind: a.wallet_kind,
     })),
     wallets: rows.wallets.map(w => ({
       id: w.id, accountId: w.account_id, categoryId: w.category_id ?? undefined,
-      name: w.name, archived: w.archived,
+      name: w.name, archived: w.archived, walletKind: w.wallet_kind,
     })),
     entries: rows.entries.map(e => ({
       id: e.id, type: e.kind, categoryId: e.category_id, accountId: e.account_id ?? undefined,
@@ -78,16 +80,27 @@ export async function saveLedger(userId: string, raw: unknown, revision: number)
   } catch (error) {
     throw new InvalidLedgerError(error instanceof Error ? error.message : 'ข้อมูลไม่ถูกต้อง');
   }
+  const admin = getAdminClient();
+  const requiresWalletKindMigration = data.customWalletKinds?.length ||
+    [...data.accounts, ...data.wallets].some(row => row.walletKind && row.walletKind !== defaultWalletKind);
+  if (requiresWalletKindMigration) {
+    const { error } = await admin.from('ledger_revisions').select('custom_wallet_kinds').eq('user_id',userId).limit(0);
+    if (error?.code === '42703' || error?.code === 'PGRST204') {
+      throw new InvalidLedgerError('กรุณาอัปเดตฐานข้อมูล Cloud ด้วย coinkeeper-custom-wallet-kinds.sql ก่อนบันทึกประเภทกระเป๋าใหม่');
+    }
+    if (error) throw new Error('Could not verify cloud wallet type storage');
+  }
   const payload = {
+    custom_wallet_kinds: data.customWalletKinds ?? [],
     categories: data.categories.map((c, sort_order) => ({ id: c.id, name: c.name, kind: c.type, sort_order })),
     accounts: data.accounts.map((a, sort_order) => ({
       id: a.id, name: a.name, color: a.color, opening_satang: a.opening,
       balance_adjustment_satang: a.balanceAdjustment ?? 0, wallets_enabled: a.wallets,
-      archived: a.archived ?? false, sort_order,
+      archived: a.archived ?? false, wallet_kind: a.walletKind, sort_order,
     })),
     wallets: data.wallets.map((w, sort_order) => ({
       id: w.id, account_id: w.accountId, category_id: w.categoryId, name: w.name,
-      archived: w.archived ?? false, sort_order,
+      archived: w.archived ?? false, wallet_kind: w.walletKind, sort_order,
     })),
     entries: data.entries.map((e, sort_order) => ({
       id: e.id, kind: e.type, category_id: e.categoryId, account_id: e.accountId,
@@ -103,7 +116,7 @@ export async function saveLedger(userId: string, raw: unknown, revision: number)
     account_budgets: Object.entries(data.accountBudgets ?? {}).flatMap(([budget_month, allocations]) =>
       Object.entries(allocations).map(([account_id, amount_satang]) => ({ budget_month, account_id, amount_satang }))),
   };
-  const { data: nextRevision, error } = await getAdminClient().rpc('coinkeeper_write_ledger', {
+  const { data: nextRevision, error } = await admin.rpc('coinkeeper_write_ledger', {
     owner_id: userId, expected_revision: revision, payload,
   });
   if (error) throw new Error('Could not save ledger');

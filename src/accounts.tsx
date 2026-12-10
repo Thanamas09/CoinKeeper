@@ -1,7 +1,18 @@
 import {useState, type FormEvent, type ReactNode} from 'react';
-import {ArrowRightLeft, Plus, Trash2, Wallet, X} from 'lucide-react';
-import {balances, cents, dateLabel, decimal, legacyLabel, locationLabel, money, removeAccount, removeWallet, sameLocation, setAccountBalance, today, unallocated,
-  type Account, type Data, type Entry, type Location, type Pocket, type Transfer} from './data';
+import {ArrowRightLeft, Plus, Trash2, X} from 'lucide-react';
+import {balances, cents, dateLabel, decimal, legacyLabel, locationLabel, money, removeAccount, removeWallet, sameLocation, setAccountBalance, today, unallocated, defaultWalletKind, walletKinds, walletTotals,
+  type Account, type Data, type Entry, type Location, type Pocket, type Transfer, type WalletKind} from './data';
+import {walletIcons} from './wallet-kinds';
+
+function WalletKindField({kinds,value,onChange,usesWallets = false}:{kinds:WalletKind[];value:string;onChange:(kind:string)=>void;usesWallets?:boolean}) {
+  return <div>
+    <label className="field">ประเภทกระเป๋า<select value={value} onChange={e => onChange(e.target.value)}>
+      {kinds.map(kind => <option key={kind.id} value={kind.id}>{kind.name}</option>)}
+    </select></label>
+    {usesWallets && <p className="help">ประเภทนี้ใช้กับยอดที่ยังไม่ได้จัดสรร กระเป๋าย่อยเลือกประเภทได้เอง</p>}
+    {value === 'debt' && <p className="help">ใช้ติดตามเงินที่จ่ายไปก่อนหรือเงินที่กันไว้ซื้อของ ยอดที่บันทึกจะนับรวมในยอดทั้งหมด</p>}
+  </div>;
+}
 
 export function LocationFields({data,value,onChange,label='บัญชี',allowed,required=true}:{data:Data;value?:Location;
   onChange:(value?:Location)=>void;label?:string;allowed?:Location;required?:boolean}) {
@@ -73,19 +84,20 @@ export function TransferForm({data,item,source,defaultDate,close,save,busy,error
   </Dialog>;
 }
 
-function AccountForm({item,currentBalance,canDisable,commit}:{item?:Account;currentBalance:number;canDisable:boolean;commit:(a:Account,target?:number)=>void}) {
+function AccountForm({kinds,item,currentBalance,canDisable,commit}:{kinds:WalletKind[];item?:Account;currentBalance:number;canDisable:boolean;commit:(a:Account,target?:number)=>void}) {
   const [name,setName] = useState(item?.name ?? '');
   const [color,setColor] = useState(item?.color ?? '#207d67');
   const [reset,setReset] = useState(false);
   const [target,setTarget] = useState(decimal(currentBalance));
   const [opening,setOpening] = useState(decimal(item?.opening ?? 0));
+  const [walletKind,setWalletKind] = useState(item?.walletKind ?? defaultWalletKind);
   const [wallets,setWallets] = useState(item?.wallets ?? false);
   const [error,setError] = useState('');
   return <form onSubmit={e => {
     e.preventDefault();
     try {
       if (!name.trim()) throw Error('กรุณาระบุชื่อบัญชี');
-      commit({...item,id:item?.id ?? crypto.randomUUID(),name:name.trim(),color,opening:reset && item ? item.opening : cents(opening,true),wallets},reset && item ? cents(target,true) : undefined);
+      commit({...item,id:item?.id ?? crypto.randomUUID(),name:name.trim(),color,opening:reset && item ? item.opening : cents(opening,true),wallets,walletKind},reset && item ? cents(target,true) : undefined);
     } catch (e) {setError((e as Error).message)}
   }}>
     {error && <p className="error" role="alert">{error}</p>}
@@ -100,6 +112,7 @@ function AccountForm({item,currentBalance,canDisable,commit}:{item?:Account;curr
     <p className="help">ถ้าจะผูกรายการย้อนหลัง ให้ใช้ยอดก่อนรายการแรกที่จะผูก หากเริ่มจากยอดเงินจริงวันนี้ ให้ผูกเฉพาะรายการที่ยังไม่ได้สะท้อนในยอดนั้น เพื่อเลี่ยงการนับซ้ำ</p>
     </>}
     <label className="radio"><input type="checkbox" checked={wallets} disabled={!canDisable} onChange={e => setWallets(e.target.checked)}/> ใช้กระเป๋าย่อยในบัญชีนี้</label>
+    <WalletKindField kinds={kinds} value={walletKind} onChange={setWalletKind} usesWallets={wallets}/>
     {!canDisable && <p className="help">ลบกระเป๋าย่อยทั้งหมดก่อนปิดการใช้กระเป๋า</p>}
     <button className="primary full">บันทึกบัญชี</button>
   </form>;
@@ -107,12 +120,14 @@ function AccountForm({item,currentBalance,canDisable,commit}:{item?:Account;curr
 
 function WalletForm({data,item,accountId,commit}:{data:Data;item?:Pocket;accountId:string;commit:(w:Pocket)=>void}) {
   const [name,setName] = useState(item?.name ?? '');
+  const [walletKind,setWalletKind] = useState(item?.walletKind ?? defaultWalletKind);
   const [categoryId,setCategory] = useState(item?.categoryId ?? '');
   return <form onSubmit={e => {
     e.preventDefault();
-    commit({...item,id:item?.id ?? crypto.randomUUID(),accountId,name:name.trim(),categoryId:categoryId || undefined});
+    commit({...item,id:item?.id ?? crypto.randomUUID(),accountId,name:name.trim(),categoryId:categoryId || undefined,walletKind});
   }}>
     <label className="field">ชื่อกระเป๋า<input autoFocus required maxLength={60} value={name} onChange={e => setName(e.target.value)}/></label>
+    <WalletKindField kinds={walletKinds(data)} value={walletKind} onChange={setWalletKind}/>
     <label className="field">หมวดหมู่เริ่มต้น<select value={categoryId} onChange={e => setCategory(e.target.value)}>
       <option value="">เลือกเองตอนบันทึกรายการ</option>
       {data.categories.map(c => <option key={c.id} value={c.id}>{c.name} ({c.type === 'expense' ? 'รายจ่าย' : 'รายรับ'})</option>)}
@@ -131,6 +146,10 @@ export function AccountsPage({data,save,ready,busy,openEntry,openTransfer}:{data
   const [formError,setFormError] = useState('');
   const account = data.accounts.find(a => a.id === selected);
   const current = balances(data);
+  const totals = walletTotals(data,current);
+  const kinds = walletKinds(data);
+  const kindsById = new Map(kinds.map(kind => [kind.id,kind]));
+  const getKind = (id = defaultWalletKind) => kindsById.get(id) ?? kinds[0];
   const wallets = data.wallets.filter(w => w.accountId === selected);
   const entries = data.entries.filter(e => e.accountId === selected);
   const transfers = data.transfers.filter(t => t.from.accountId === selected || t.to.accountId === selected);
@@ -186,13 +205,27 @@ export function AccountsPage({data,save,ready,busy,openEntry,openTransfer}:{data
         <button className="primary" disabled={!ready || busy} onClick={() => show({type:'account'})}><Plus size={17}/> เพิ่มบัญชี</button>
         <button className="secondary" disabled={busy || !data.accounts.some(a => !a.archived)} onClick={() => openTransfer()}><ArrowRightLeft size={17}/> โอนเงิน</button>
       </div>
+      <dl className="wallet-totals" aria-label="ยอดแยกตามประเภทกระเป๋า">
+        {kinds.map(kind => {
+          const Icon = walletIcons[kind.icon].icon;
+          return <div className={'wallet-total wallet-tone-' + kind.icon} key={kind.id}>
+            <span className="wallet-total-icon"><Icon size={18} aria-hidden="true"/></span>
+            <dt>{kind.name}</dt>
+            <dd>{money(totals.get(kind.id) ?? 0)}</dd>
+          </div>;
+        })}
+      </dl>
     </section>
-    {data.accounts.length ? <div className="account-grid">{data.accounts.map(a => <button type="button" key={a.id}
-      className="panel account-card" aria-pressed={selected === a.id} onClick={() => setSelected(a.id)}>
-      <span className="account-icon" style={{background:a.color}}><Wallet size={18}/></span>
-      <span><b>{a.name}</b><small>{a.archived ? 'เก็บถาวร' : a.wallets ? 'ใช้กระเป๋าย่อย' : 'บัญชีเดี่ยว'}</small></span>
-      <strong>{money(current.accounts.get(a.id) ?? 0)}</strong>
-    </button>)}</div> : <section className="panel empty"><h3>ยังไม่มีบัญชี</h3><p>เพิ่มบัญชีธนาคารหรือเงินสดที่คุณต้องการติดตาม</p><button className="secondary" disabled={!ready} onClick={() => show({type:'account'})}>เริ่มเพิ่มบัญชี</button></section>}
+    {data.accounts.length ? <div className="account-grid">{data.accounts.map(a => {
+      const kind = getKind(a.walletKind);
+      const Icon = walletIcons[kind.icon].icon;
+      return <button type="button" key={a.id}
+        className="panel account-card" aria-pressed={selected === a.id} onClick={() => setSelected(a.id)}>
+        <span className="account-icon" style={{background:a.color}}><Icon size={18} aria-hidden="true"/></span>
+        <span><b>{a.name}</b><small>{kind.name + (a.archived ? ' · เก็บถาวร' : a.wallets ? ' · มีกระเป๋าย่อย' : '')}</small></span>
+        <strong>{money(current.accounts.get(a.id) ?? 0)}</strong>
+      </button>;
+    })}</div> : <section className="panel empty"><h3>ยังไม่มีบัญชี</h3><p>เพิ่มบัญชีธนาคารหรือเงินสดที่คุณต้องการติดตาม</p><button className="secondary" disabled={!ready} onClick={() => show({type:'account'})}>เริ่มเพิ่มบัญชี</button></section>}
     {account && <section className="panel account-detail">
       <div className="account-row"><div><h2>{account.name}</h2><p className="help">ยอดตั้งต้น {money(account.opening)}</p></div><div className="account-actions">{accountActions(account)}</div></div>
       {account.wallets && <>
@@ -200,11 +233,16 @@ export function AccountsPage({data,save,ready,busy,openEntry,openTransfer}:{data
           <button className="secondary" onClick={() => show({type:'wallet'})}><Plus size={16}/> เพิ่มกระเป๋า</button>
           <button className="secondary" disabled={account.archived || busy} onClick={() => openTransfer(undefined,{accountId:account.id})}>จัดสรรเงิน</button>
         </div></div>
-        <div className="ledger-row"><span>{unallocated}</span><b>{money(current.available.get(account.id) ?? 0)}</b></div>
-        {wallets.map(w => <div className="ledger-row" key={w.id}><span>{w.name}{w.archived && ' (เก็บถาวร)'}
-          {w.categoryId && <small className="muted">{data.categories.find(c => c.id === w.categoryId)?.name}</small>}</span>
+        <div className="ledger-row"><span>{unallocated}<small className="muted">{getKind(account.walletKind).name}</small></span><b>{money(current.available.get(account.id) ?? 0)}</b></div>
+        {wallets.map(w => {
+          const kind = getKind(w.walletKind);
+          const Icon = walletIcons[kind.icon].icon;
+          return <div className="ledger-row" key={w.id}><span><Icon size={15} className="wallet-row-icon" aria-hidden="true"/>{w.name}{w.archived && ' (เก็บถาวร)'}
+          <small className="muted">{kind.name}
+            {w.categoryId && ' · ' + data.categories.find(c => c.id === w.categoryId)?.name}</small></span>
           <b>{money(current.wallets.get(w.id) ?? 0)}</b><div className="account-actions">{walletActions(w)}</div>
-        </div>)}
+          </div>;
+        })}
         {!wallets.length && <p className="help">ยังไม่มีกระเป๋าย่อย เพิ่มกระเป๋าเพื่อเริ่มจัดสรรเงิน</p>}
       </>}
       <h3 className="ledger-title">ประวัติบัญชีทุกเดือน</h3>
@@ -227,7 +265,7 @@ export function AccountsPage({data,save,ready,busy,openEntry,openTransfer}:{data
     </section>}
     {editor && <Dialog title={editor.type === 'account' ? editor.item ? 'แก้ไขบัญชี' : 'เพิ่มบัญชี' : editor.item ? 'แก้ไขกระเป๋า' : 'เพิ่มกระเป๋า'} close={() => setEditor(undefined)} error={formError}>
       {editor.type === 'account'
-        ? <AccountForm item={editor.item} currentBalance={editor.item ? current.accounts.get(editor.item.id) ?? 0 : 0}
+        ? <AccountForm kinds={kinds} item={editor.item} currentBalance={editor.item ? current.accounts.get(editor.item.id) ?? 0 : 0}
           canDisable={!wallets.length || !editor.item} commit={(a,target) => {
           setSelected(a.id);
           void commit(target !== undefined ? setAccountBalance(data,a,target) : {...data,accounts:editor.item ? data.accounts.map(x => x.id === a.id ? a : x) : [...data.accounts,a]});
