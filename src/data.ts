@@ -9,13 +9,17 @@ export type WalletKindIcon = typeof walletKindIcons[number];
 export type WalletKind = {id:string; name:string; icon:WalletKindIcon};
 const defaultWalletKinds:WalletKind[] = [
   {id:defaultWalletKind,name:'ใช้จ่าย',icon:'wallet'},
-  {id:'reserve',name:'สำรอง',icon:'shield'},
+  {id:'reserve',name:'ฉุกเฉิน',icon:'shield'},
   {id:'savings',name:'เงินออม',icon:'piggyBank'},
   {id:'debt',name:'หนี้',icon:'receipt'},
   {id:'splurge',name:'ฟุ่มเฟื่อย',icon:'shoppingBag'},
 ];
 
 export function walletKinds(data:Pick<Data,'customWalletKinds'>) {
+  // Keep the old label when a backup already has a separate custom emergency purpose.
+  if (data.customWalletKinds?.some(kind => kind.name.trim() === 'ฉุกเฉิน')) {
+    return [...defaultWalletKinds.map(kind => kind.id === 'reserve' ? {...kind,name:'สำรอง'} : kind),...data.customWalletKinds];
+  }
   return [...defaultWalletKinds,...(data.customWalletKinds ?? [])];
 }
 
@@ -143,18 +147,41 @@ export function balances(data:Data) {
   return {accounts,available,wallets,total, at:(p:Location) => (p.walletId ? wallets.get(p.walletId) : available.get(p.accountId)) ?? 0};
 }
 
-export function walletTotals(data:Data, current = balances(data)) {
-  const totals = new Map(walletKinds(data).map(kind => [kind.id,0]));
-  function add(kind:string,amount:number) {
-    totals.set(kind,(totals.get(kind) ?? 0) + amount);
+export function allocationGroups(data:Data, current = balances(data)) {
+  const groups = new Map<string,{purpose:WalletKind; total:number; byAccount:Map<string,number>}>();
+  for (const purpose of walletKinds(data)) {
+    groups.set(purpose.id,{purpose,total:0,byAccount:new Map()});
   }
-  for (const account of data.accounts) {
-    add(account.walletKind ?? defaultWalletKind,current.at({accountId:account.id}));
-  }
+  const accounts = new Map(data.accounts.map(account => [account.id,account]));
   for (const wallet of data.wallets) {
-    add(wallet.walletKind ?? defaultWalletKind,current.at({accountId:wallet.accountId,walletId:wallet.id}));
+    const group = groups.get(wallet.walletKind ?? defaultWalletKind)!;
+    const amount = current.at({accountId:wallet.accountId,walletId:wallet.id});
+    if (!amount && (wallet.archived || accounts.get(wallet.accountId)?.archived)) continue;
+    group.total += amount;
+    group.byAccount.set(wallet.accountId,(group.byAccount.get(wallet.accountId) ?? 0) + amount);
   }
-  return totals;
+  return [...groups.values()].filter(group => group.byAccount.size > 0);
+}
+
+export function allocateFunds(data:Data, accountId:string, purposeId:string, amount:number, date = today()):Data {
+  const account = data.accounts.find(item => item.id === accountId && !item.archived);
+  const purpose = walletKinds(data).find(item => item.id === purposeId);
+  if (!account || !purpose) throw Error('กรุณาเลือกบัญชีที่ใช้งานและกระเป๋าที่ต้องการจัดสรร');
+  if (!validAmount(amount) || !validDate(date)) throw Error('จำนวนเงินหรือวันที่จัดสรรไม่ถูกต้อง');
+  const from = {accountId};
+  const available = balances(data).at(from);
+  if (amount > available) throw Error(`เงินที่ยังไม่จัดสรรใน ${account.name} มี ${money(available)} กรุณาลดจำนวนเงิน`);
+  const matching = data.wallets.filter(wallet => wallet.accountId === accountId && !wallet.archived
+    && (wallet.walletKind ?? defaultWalletKind) === purposeId);
+  const existing = matching.find(wallet => wallet.name === purpose.name) ?? matching[0];
+  const wallet = existing ?? {id:crypto.randomUUID(),accountId,name:purpose.name,walletKind:purposeId};
+  const transfer = {id:crypto.randomUUID(),from,to:{accountId,walletId:wallet.id},amount,date,note:''};
+  return {
+    ...data,
+    accounts:account.wallets ? data.accounts : data.accounts.map(item => item.id === accountId ? {...item,wallets:true} : item),
+    wallets:existing ? data.wallets : [...data.wallets,wallet],
+    transfers:[...data.transfers,transfer],
+  };
 }
 
 export function setAccountBalance(data:Data, account:Account, target:number):Data {

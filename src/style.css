@@ -334,23 +334,27 @@ input:focus,select:focus,textarea:focus{border-color:var(--accent);box-shadow:no
 }
 
 .wallet-totals {
-  flex: 1 0 100%;
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 185px), 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 195px), 1fr));
   gap: 12px;
-  border-top: 1px solid var(--border);
-  padding-top: 16px;
-  margin: 0;
 }
 .wallet-total {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
   column-gap: 12px;
   padding: 12px;
+  border: 1px solid transparent;
   border-radius: 10px;
+  color: inherit;
+  text-align: left;
   background: color-mix(in srgb, var(--wallet-tone) 10%, var(--surface));
 }
+.wallet-total:is(:hover,[aria-expanded=true]) { border-color: var(--wallet-tone); }
+.wallet-total[aria-expanded=true] .wallet-total-chevron { transform: rotate(180deg); }
+.wallet-total-chevron { grid-column: 3; grid-row: 1 / span 2; color: var(--muted); }
+.allocation-breakdown-heading { margin-top: 16px; margin-bottom: 0; gap: 8px; }
+.account-list h2 { margin: 0 0 12px; }
 .wallet-tone-wallet { --wallet-tone: #26836a; }
 .wallet-tone-piggyBank { --wallet-tone: #5378bc; }
 .wallet-tone-receipt { --wallet-tone: #ad7639; }
@@ -369,9 +373,8 @@ input:focus,select:focus,textarea:focus{border-color:var(--accent);box-shadow:no
   border-radius: 9px;
   background: color-mix(in srgb, var(--wallet-tone) 20%, var(--surface));
 }
-.wallet-total dt { font-size: .85rem; color: var(--muted); }
-.wallet-total dd {
-  margin: 0;
+.wallet-total-name { font-size: .85rem; color: var(--muted); overflow-wrap: anywhere; }
+.wallet-total-amount {
   font-size: 1.15rem;
   font-weight: 700;
   font-variant-numeric: tabular-nums;

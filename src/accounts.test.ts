@@ -1,7 +1,7 @@
 import 'fake-indexeddb/auto';
 import {openDB} from 'idb';
 import {describe,expect,it} from 'vitest';
-import {balances, cents, csv, initial, mergeData, readData, removeAccount, removeWallet, setAccountBalance, totals, validate, walletKinds, walletTotals, writeData, type Data, type Entry, type Transfer} from './data';
+import {allocateFunds, allocationGroups, balances, cents, csv, initial, mergeData, readData, removeAccount, removeWallet, setAccountBalance, totals, validate, walletKinds, writeData, type Data, type Entry, type Transfer} from './data';
 
 const base = ():Data => ({
   ...structuredClone(initial),
@@ -21,27 +21,62 @@ const expense:Entry = {...movement,...food,id:'expense',type:'expense',categoryI
 const fixture = ():Data => ({...base(),transfers:[allocation,transfer],entries:[expense]});
 
 describe('บัญชี กระเป๋า และรายงาน', () => {
-  it('เก็บประเภทที่เพิ่มเองและยอดของประเภทเมื่อนำเข้าไฟล์สำรอง', () => {
+  it('เก็บวัตถุประสงค์ที่เพิ่มเองและยอดที่จัดสรรเมื่อนำเข้าไฟล์สำรอง', () => {
     const data = fixture();
     data.customWalletKinds = [{id:'travel',name:'เที่ยว',icon:'tag'}];
-    data.accounts[1].walletKind = 'travel';
+    data.wallets[0].walletKind = 'travel';
     const restored = mergeData(initial,validate(JSON.parse(JSON.stringify(data))));
-    expect(walletKinds(restored).map(kind => kind.name)).toEqual(['ใช้จ่าย','สำรอง','เงินออม','หนี้','ฟุ่มเฟื่อย','เที่ยว']);
-    expect(walletTotals(restored).get('travel')).toBe(40000);
+    expect(walletKinds(restored).map(kind => kind.name)).toEqual(['ใช้จ่าย','ฉุกเฉิน','เงินออม','หนี้','ฟุ่มเฟื่อย','เที่ยว']);
+    expect(allocationGroups(restored).map(group => [group.purpose.id,group.total])).toEqual([['travel',22500]]);
     expect(() => validate({...data,customWalletKinds:[]})).toThrow();
   });
-  it('แยกยอดบัญชีและกระเป๋าย่อยโดยไม่นับเงินซ้ำ และรองรับข้อมูลเดิม', () => {
+  it('ใช้เฉพาะยอดที่จัดสรร รวมกระเป๋าเดิมที่เก็บถาวรและเก็บชื่อเดิมในประวัติ', () => {
     const data = fixture();
-    expect([...walletTotals(validate(data))]).toEqual([['spending',112500],['reserve',0],['savings',0],['debt',0],['splurge',0]]);
+    expect(allocationGroups(validate(data)).map(group => [group.purpose.id,group.total])).toEqual([['spending',22500]]);
     data.accounts[1].walletKind = 'debt';
     data.wallets[0].walletKind = 'savings';
     data.wallets[0].archived = true;
     const validated = validate(JSON.parse(JSON.stringify(data)));
     const current = balances(validated);
-    const split = walletTotals(validated,current);
-    expect([...split]).toEqual([['spending',50000],['reserve',0],['savings',22500],['debt',40000],['splurge',0]]);
-    expect([...split.values()].reduce((total, amount) => total + amount, 0)).toBe(current.total);
+    expect(allocationGroups(validated,current).map(group => [group.purpose.id,group.total])).toEqual([['savings',22500]]);
+    expect([...current.available.values()]).toEqual([50000,40000]);
+    expect(validated.wallets[0].name).toBe('ค่ากิน');
     expect(() => validate({...data,wallets:[{...data.wallets[0],walletKind:'unknown'}]})).toThrow();
+  });
+  it('จัดสรร Kplus1 และ SCB2 ในขั้นตอนเดียวแล้วรวมยอดและแสดงรายบัญชี', () => {
+    let data:Data = {...initial,accounts:[
+      {id:'kplus',name:'Kplus1',color:'#207d67',opening:100000,wallets:false},
+      {id:'scb',name:'SCB2',color:'#654890',opening:200000,wallets:false},
+    ]};
+    data = allocateFunds(data,'kplus','spending',30000,movement.date);
+    data = allocateFunds(data,'kplus','reserve',70000,movement.date);
+    data = allocateFunds(data,'scb','spending',20000,movement.date);
+    data = allocateFunds(data,'scb','spending',30000,movement.date);
+    data = allocateFunds(data,'scb','reserve',150000,movement.date);
+    const restored = validate(JSON.parse(JSON.stringify(data)));
+    const current = balances(restored);
+    expect(restored.wallets).toHaveLength(4);
+    expect(restored.accounts.every(account => account.wallets)).toBe(true);
+    expect(current.total).toBe(300000);
+    expect([...current.accounts.values()]).toEqual([100000,200000]);
+    expect([...current.available.values()]).toEqual([0,0]);
+    expect(allocationGroups(restored,current).map(group => [group.purpose.name,group.total,[...group.byAccount]])).toEqual([
+      ['ใช้จ่าย',80000,[['kplus',30000],['scb',50000]]],
+      ['ฉุกเฉิน',220000,[['kplus',70000],['scb',150000]]],
+    ]);
+    expect(totals(restored.entries)).toEqual({income:0,expense:0});
+    expect(() => allocateFunds(restored,'kplus','spending',1,movement.date)).toThrow(/เงินที่ยังไม่จัดสรร/);
+  });
+  it('จัดสรรเข้าใบที่ใช้งาน และรวมกระเป๋าเดิมหลายใบของวัตถุประสงค์เดียวกันเป็นแถวบัญชีเดียว', () => {
+    const data = fixture();
+    data.wallets[0].archived = true;
+    data.accounts[1].archived = true;
+    expect(() => allocateFunds(data,'b','spending',1000)).toThrow(/บัญชีที่ใช้งาน/);
+    expect(() => allocateFunds(data,'a','unknown',1000)).toThrow(/กระเป๋า/);
+    const allocated = validate(allocateFunds(data,'a','spending',1000,movement.date));
+    expect(allocated.wallets).toHaveLength(2);
+    expect(allocated.wallets[1].name).toBe('ใช้จ่าย');
+    expect([...allocationGroups(allocated)[0].byAccount]).toEqual([['a',23500]]);
   });
   it('ลบกระเป๋าที่มียอดโดยคืนยอดไปยังบัญชีและรักษาการโอนข้ามบัญชี', () => {
     const data = validate({...fixture(),transfers:[allocation,{...transfer,from:food}]});

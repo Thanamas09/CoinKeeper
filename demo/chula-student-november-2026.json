@@ -9,10 +9,15 @@
     {"id":"demo-student-study","name":"ค่าใช้จ่ายการเรียน","type":"expense"}
   ],
   "accounts": [
-    {"id":"demo-student-main","name":"บัญชีค่าใช้จ่ายประจำวัน","color":"#197c63","opening":0,"wallets":false},
-    {"id":"demo-student-study-account","name":"บัญชีค่าเรียนและอุปกรณ์","color":"#6c91bd","opening":0,"wallets":false}
+    {"id":"demo-student-main","name":"บัญชีค่าใช้จ่ายประจำวัน","color":"#197c63","opening":0,"wallets":true},
+    {"id":"demo-student-study-account","name":"บัญชีค่าเรียนและอุปกรณ์","color":"#6c91bd","opening":0,"wallets":true}
   ],
-  "wallets": [],
+  "wallets": [
+    {"id":"demo-student-main-spending","accountId":"demo-student-main","name":"ใช้จ่าย","walletKind":"spending"},
+    {"id":"demo-student-main-reserve","accountId":"demo-student-main","name":"ฉุกเฉิน","walletKind":"reserve"},
+    {"id":"demo-student-study-spending","accountId":"demo-student-study-account","name":"ใช้จ่าย","walletKind":"spending"},
+    {"id":"demo-student-study-reserve","accountId":"demo-student-study-account","name":"ฉุกเฉิน","walletKind":"reserve"}
+  ],
   "budgets": {"2026-11":1000000},
   "accountBudgets": {"2026-11":{"demo-student-main":800000,"demo-student-study-account":150000}},
   "entries": [
@@ -25,6 +30,10 @@
     {"id":"demo-student-meals-second","amount":150000,"date":"2026-11-19","note":"สรุปยอดตามช่วง","type":"expense","categoryId":"demo-student-food","description":"ค่าอาหารช่วงกลางเดือน","accountId":"demo-student-main"}
   ],
   "transfers": [
-    {"id":"demo-student-transfer","amount":200000,"date":"2026-11-02","note":"กันเงินเข้าบัญชีค่าเรียนและอุปกรณ์","from":{"accountId":"demo-student-main"},"to":{"accountId":"demo-student-study-account"}}
+    {"id":"demo-student-transfer","amount":200000,"date":"2026-11-02","note":"กันเงินเข้าบัญชีค่าเรียนและอุปกรณ์","from":{"accountId":"demo-student-main"},"to":{"accountId":"demo-student-study-account"}},
+    {"id":"demo-student-allocate-main-spending","amount":30000,"date":"2026-11-20","note":"","from":{"accountId":"demo-student-main"},"to":{"accountId":"demo-student-main","walletId":"demo-student-main-spending"}},
+    {"id":"demo-student-allocate-main-reserve","amount":70000,"date":"2026-11-20","note":"","from":{"accountId":"demo-student-main"},"to":{"accountId":"demo-student-main","walletId":"demo-student-main-reserve"}},
+    {"id":"demo-student-allocate-study-spending","amount":50000,"date":"2026-11-20","note":"","from":{"accountId":"demo-student-study-account"},"to":{"accountId":"demo-student-study-account","walletId":"demo-student-study-spending"}},
+    {"id":"demo-student-allocate-study-reserve","amount":40000,"date":"2026-11-20","note":"","from":{"accountId":"demo-student-study-account"},"to":{"accountId":"demo-student-study-account","walletId":"demo-student-study-reserve"}}
   ]
 }
