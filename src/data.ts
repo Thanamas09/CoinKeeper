@@ -78,6 +78,19 @@ export function validDate(s:unknown):s is string {
   const date = new Date(s+'T00:00:00Z');
   return Number.isFinite(date.getTime()) && date.toISOString().slice(0,10) === s;
 }
+export type EntrySort = 'oldest' | 'newest' | 'cheapest' | 'mostExpensive';
+
+export function sortEntries(entries: readonly Entry[], order: EntrySort): Entry[] {
+  const compareByDate = (a: Entry, b: Entry) => a.date.localeCompare(b.date);
+  const sorted = [...entries];
+  if (order === 'cheapest') return sorted.sort((a, b) => a.amount - b.amount || compareByDate(b, a));
+  if (order === 'mostExpensive') return sorted.sort((a, b) => b.amount - a.amount || compareByDate(b, a));
+
+  // Entries are stored in insertion order. Reverse ties too so newer entries on the same date appear first.
+  sorted.sort(compareByDate);
+  return order === 'newest' ? sorted.reverse() : sorted;
+}
+
 export function totals(entries:Entry[]) {
   return entries.reduce((a,e) => {a[e.type] += e.amount; return a}, {income:0,expense:0});
 }

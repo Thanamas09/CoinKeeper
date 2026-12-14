@@ -298,6 +298,7 @@ input:focus,select:focus,textarea:focus{border-color:var(--accent);box-shadow:no
 .filters select{max-width:100%}
 .transactions tbody tr:hover{background:var(--soft)}
 .transactions .table-wrap{overscroll-behavior-inline:contain}
+.entry-date-mobile{display:none}
 .budget-panel .account-actions{flex:0 1 auto}
 
 .dark .transactions td:not(.income,.expense),
@@ -324,6 +325,7 @@ input:focus,select:focus,textarea:focus{border-color:var(--accent);box-shadow:no
   .budget-panel .secondary{margin-left:0}
   .budget-panel .account-actions button{min-height:40px;font-size:.86rem}
   .filters select{min-width:8rem}
+  .entry-date-mobile{display:block;margin-top:4px;color:var(--muted);font-weight:400}
 }
 
 /* Fit the sign-in control alongside the existing header actions. */

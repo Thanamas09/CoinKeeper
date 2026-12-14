@@ -3,7 +3,7 @@ import {createBrowserClient} from '@supabase/ssr';
 import {CloudRequestError,readCloudData,writeCloudData} from './cloud';
 import {DiscordLink} from './discord-link';
 import {ArrowDownLeft,ArrowUpRight,Wallet,Plus,Search,Sun,Moon,Download,Upload,Settings,LayoutDashboard,ReceiptText,X,Pencil,Trash2,ShieldCheck,ChartPie,Check,FolderOpen,ArrowRightLeft,Calculator} from 'lucide-react';
-import {initial,readData,writeData,cents,money,today,totals,validate,mergeData,csv,validDate,dateLabel,balances,locationLabel,type Data,type Entry,type Kind,type Location,type Transfer} from './data';
+import {initial,readData,writeData,cents,money,today,totals,validate,mergeData,csv,validDate,dateLabel,balances,locationLabel,sortEntries,type Data,type Entry,type EntrySort,type Kind,type Location,type Transfer} from './data';
 import {AccountsPage, LocationFields, TransferForm} from './accounts';
 import {Planner} from './planner';
 import {BudgetReport} from './budget-report';
@@ -16,14 +16,12 @@ const plannerPage='เครื่องคิดเลข';
 const demoDate='2026-11-20';
 const demoMonth=demoDate.slice(0,7);
 
-const compareNewestFirst = (a: Entry, b: Entry) => b.date.localeCompare(a.date);
-const entrySortOptions = {
-  oldest: { label: 'เก่าที่สุด', compare: (a: Entry, b: Entry) => compareNewestFirst(b, a) },
-  newest: { label: 'ล่าสุด', compare: compareNewestFirst },
-  cheapest: { label: 'น้อยไปมาก', compare: (a: Entry, b: Entry) => a.amount - b.amount || compareNewestFirst(a, b) },
-  mostExpensive: { label: 'มากไปน้อย', compare: (a: Entry, b: Entry) => b.amount - a.amount || compareNewestFirst(a, b) },
+const entrySortLabels: Record<EntrySort, string> = {
+  oldest: 'เก่าที่สุด',
+  newest: 'ล่าสุด',
+  cheapest: 'น้อยไปมาก',
+  mostExpensive: 'มากไปน้อย',
 };
-type EntrySort = keyof typeof entrySortOptions;
 
 type AuthControls = {
   available: boolean;
@@ -190,8 +188,10 @@ function Workspace({demo,toggleDemo,auth}:{demo:boolean;toggleDemo:()=>void;auth
    }
   } catch(e){setError((e as Error).message)}
  }
- const filtered=monthly.filter(e=>(!filterType||e.type===filterType)&&(!filterCat||e.categoryId===filterCat)&&(!accountFilter||e.accountId===accountFilter)&&(!from||e.date>=from)&&(!to||e.date<=to)&&`${e.description??''} ${e.note} ${data.categories.find(c=>c.id===e.categoryId)?.name} ${e.amount/100}`.toLowerCase().includes(search.toLowerCase()))
-   .sort(page === 'รายการทั้งหมด' ? entrySortOptions[entrySort].compare : compareNewestFirst);
+ const matchingEntries=monthly.filter(e=>(!filterType||e.type===filterType)&&(!filterCat||e.categoryId===filterCat)&&(!accountFilter||e.accountId===accountFilter)&&(!from||e.date>=from)&&(!to||e.date<=to)&&`${e.description??''} ${e.note} ${data.categories.find(c=>c.id===e.categoryId)?.name} ${e.amount/100}`.toLowerCase().includes(search.toLowerCase()));
+ const filtered = page === 'รายการทั้งหมด'
+   ? sortEntries(matchingEntries, entrySort)
+   : matchingEntries.sort((a, b) => b.date.localeCompare(a.date));
  const spending=data.categories.filter(c=>c.type==='expense').map(c=>({...c,total:monthly.filter(e=>e.categoryId===c.id).reduce((a,e)=>a+e.amount,0)})).filter(c=>c.total>0).sort((a,b)=>b.total-a.total);
  function defaultCategory(k:Kind,p?:Location){
   const wallet=data.wallets.find(w=>w.id===p?.walletId);
@@ -257,10 +257,10 @@ function Workspace({demo,toggleDemo,auth}:{demo:boolean;toggleDemo:()=>void;auth
   {page === 'รายการทั้งหมด' && <label className="inline">
     เรียงตาม
     <select value={entrySort} onChange={e => setEntrySort(e.target.value as EntrySort)}>
-      {Object.entries(entrySortOptions).map(([value, { label }]) => <option key={value} value={value}>{label}</option>)}
+      {Object.entries(entrySortLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
     </select>
   </label>}
-  {(search||filterType||filterCat||accountFilter||from||to)&&<button className="text-button" onClick={()=>{setSearch('');setFilterType('');setFilterCat('');setAccountFilter('');setFrom('');setTo('')}}>ล้าง</button>}</div><div className="table-wrap"><table><thead><tr><th>รายการ</th><th>หมวดหมู่</th><th>วันที่</th><th>ประเภท</th><th className="right">จำนวนเงิน</th><th className="right">จัดการ</th></tr></thead><tbody>{filtered.map(e=><tr key={e.id}><td className="entry-description">{e.description||'—'}</td><td><div className="entry-name"><span className={`entry-icon ${e.type==='income'?'green':'red'}`}>{e.type==='income'?<ArrowDownLeft size={18}/>:<ArrowUpRight size={18}/>}</span><div><strong>{data.categories.find(c=>c.id===e.categoryId)?.name}</strong><small>{locationLabel(data,e.accountId?{accountId:e.accountId,walletId:e.walletId}:undefined)}{e.note&&' · '+e.note}</small></div></div></td><td>{dateLabel(e.date)}</td><td><span className={`type-badge ${e.type==='income'?'green':'red'}`}>{e.type==='income'?'รายรับ':'รายจ่าย'}</span></td><td className={`right amount ${e.type==='income'?'income':'expense'}`}>{e.type==='income'?'+':'−'}{money(e.amount)}</td><td><div className="row-actions"><button aria-label="แก้ไขรายการ" className="icon" onClick={()=>openEntry(e)}><Pencil size={16}/></button><button aria-label="ลบรายการ" className="icon" disabled={busy} onClick={()=>deleteEntry(e)}><Trash2 size={16}/></button></div></td></tr>)}</tbody></table></div>{!filtered.length&&<div className="empty"><span><ReceiptText size={29}/></span><h3>{monthly.length?'ไม่พบรายการที่ตรงกับตัวกรอง':'เริ่มต้นบันทึก เรื่องเงินของคุณ'}</h3><p>{monthly.length?'ลองเปลี่ยนคำค้นหาหรือตัวกรอง':'ยังไม่มีรายการในเดือนนี้ เพิ่มรายรับหรือรายจ่ายรายการแรกได้เลย'}</p><button className="secondary" disabled={!ready} onClick={()=>openEntry()}><Plus size={16}/> เพิ่มรายการแรก</button></div>}<div className="table-footer"><span>แสดง {filtered.length} รายการ • {monthLabel}</span><span>ยอดสุทธิที่แสดง <b>{money(totals(filtered).income-totals(filtered).expense)}</b></span></div></section>}
+  {(search||filterType||filterCat||accountFilter||from||to)&&<button className="text-button" onClick={()=>{setSearch('');setFilterType('');setFilterCat('');setAccountFilter('');setFrom('');setTo('')}}>ล้าง</button>}</div><div className="table-wrap"><table><thead><tr><th>รายการ</th><th>หมวดหมู่</th><th>วันที่</th><th>ประเภท</th><th className="right">จำนวนเงิน</th><th className="right">จัดการ</th></tr></thead><tbody>{filtered.map(e=><tr key={e.id}><td className="entry-description">{e.description||'—'}<small className="entry-date-mobile">{dateLabel(e.date)}</small></td><td><div className="entry-name"><span className={`entry-icon ${e.type==='income'?'green':'red'}`}>{e.type==='income'?<ArrowDownLeft size={18}/>:<ArrowUpRight size={18}/>}</span><div><strong>{data.categories.find(c=>c.id===e.categoryId)?.name}</strong><small>{locationLabel(data,e.accountId?{accountId:e.accountId,walletId:e.walletId}:undefined)}{e.note&&' · '+e.note}</small></div></div></td><td>{dateLabel(e.date)}</td><td><span className={`type-badge ${e.type==='income'?'green':'red'}`}>{e.type==='income'?'รายรับ':'รายจ่าย'}</span></td><td className={`right amount ${e.type==='income'?'income':'expense'}`}>{e.type==='income'?'+':'−'}{money(e.amount)}</td><td><div className="row-actions"><button aria-label="แก้ไขรายการ" className="icon" onClick={()=>openEntry(e)}><Pencil size={16}/></button><button aria-label="ลบรายการ" className="icon" disabled={busy} onClick={()=>deleteEntry(e)}><Trash2 size={16}/></button></div></td></tr>)}</tbody></table></div>{!filtered.length&&<div className="empty"><span><ReceiptText size={29}/></span><h3>{monthly.length?'ไม่พบรายการที่ตรงกับตัวกรอง':'เริ่มต้นบันทึก เรื่องเงินของคุณ'}</h3><p>{monthly.length?'ลองเปลี่ยนคำค้นหาหรือตัวกรอง':'ยังไม่มีรายการในเดือนนี้ เพิ่มรายรับหรือรายจ่ายรายการแรกได้เลย'}</p><button className="secondary" disabled={!ready} onClick={()=>openEntry()}><Plus size={16}/> เพิ่มรายการแรก</button></div>}<div className="table-footer"><span>แสดง {filtered.length} รายการ • {monthLabel}</span><span>ยอดสุทธิที่แสดง <b>{money(totals(filtered).income-totals(filtered).expense)}</b></span></div></section>}
  </>}
  <footer><ShieldCheck size={14}/> {demo ? 'ข้อมูลใน Demo ใช้งานได้ชั่วคราว' : cloud ? 'ข้อมูลซิงก์กับบัญชี CoinKeeper ของคุณ' : 'ข้อมูลอยู่ในเบราว์เซอร์นี้เท่านั้น การล้างข้อมูลเว็บไซต์อาจทำให้ข้อมูลหาย'} <button onClick={()=>setModal('backup')}>สำรองข้อมูล JSON</button></footer></div></main>
  {transfer&&<TransferForm data={data} item={transfer.item} source={transfer.source} defaultDate={demo ? demoDate : undefined} close={closeTransfer} save={save} busy={busy} error={error} setError={setError}/>}
