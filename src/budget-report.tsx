@@ -228,10 +228,10 @@ export function BudgetReport({data, busy = false, save, initialMonth, onSetBudge
         <button className="report-entry-toggle" aria-controls="actual-entries" aria-expanded={expanded}
           onClick={() => setExpanded(!expanded)}>{expanded ? 'ซ่อนรายการที่รวมในยอดจริง' : 'ดูรายการที่รวมในยอดจริง'} <ChevronDown size={14} aria-hidden="true"/></button>
       </div>
-      <div className="stat report-difference" aria-live="polite">
-        <div className="stat-top">เหลือเงินที่ใช้ได้<span className="stat-icon budget-icon"><ChartPie size={21}/></span></div>
+      <div className="stat stat-income report-difference" aria-live="polite">
+        <div className="stat-top">เหลือเงินใช้เงิน<span className="stat-icon green"><ChartPie size={21}/></span></div>
         {remaining === undefined ? <p>ยังไม่ได้ตั้งงบ</p> :
-          <strong className={difference !== undefined && difference > 0 ? 'report-over' : 'report-green'}>{money(remaining)}</strong>}
+          <strong>{money(remaining)}</strong>}
       </div>
     </section>
     <section id="actual-entries" className="panel report-entries" hidden={!expanded} aria-labelledby="actual-entries-title">
