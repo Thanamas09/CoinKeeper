@@ -31,7 +31,7 @@ describe('Budget vs Actual', () => {
       vi.setSystemTime(new Date(2027, 0, 1));
       const html = renderToStaticMarkup(createElement(BudgetReport, {data, initialMonth: month}));
       expect(html).toContain('value="2026-11"');
-      expect(html).toContain('เกินงบ 1,500 บาท (+15.0%)');
+      expect(html).toContain('เดือนนี้เกินงบ ฿1,500.00');
     } finally {
       vi.useRealTimers();
     }
@@ -52,7 +52,7 @@ describe('Budget vs Actual', () => {
         data: {...data, accountBudgets: allocations}, save: async () => true,
       }));
       expect(html).toContain('value="2026-11"');
-      expect(html).toContain('เกินงบ 1,500 บาท (+15.0%)');
+      expect(html).toContain('เดือนนี้เกินงบ ฿1,500.00');
       expect(html).toContain('ยอดจ่ายจริง ฿11,500.00');
       expect(html).toContain('ดูรายการที่รวมในยอดจริง');
       expect(html).toContain('แบ่งงบให้บัญชี');
@@ -64,12 +64,17 @@ describe('Budget vs Actual', () => {
   });
 
   it.each([
-    [1_250_000, -100_000, -8],
-    [1_150_000, 0, 0],
-    [0, 1_150_000, undefined],
-  ])('คำนวณผลต่างเมื่องบเป็น %i สตางค์', (budget, difference, percent) => {
+    [1_250_000, -100_000, -8, '฿1,000.00'],
+    [1_150_000, 0, 0, '฿0.00'],
+    [0, 1_150_000, undefined, '฿0.00'],
+  ])('แสดงเงินที่ใช้ได้เมื่องบเป็น %i สตางค์', (budget, difference, percent, remaining) => {
     const input = validate({...data, budgets: {[month]: budget}, accountBudgets: undefined});
     expect(budgetReport(input, month)).toMatchObject({budget, difference, percent});
+    const html = renderToStaticMarkup(createElement(BudgetReport, {data: input, initialMonth: month}));
+    const card = html.match(/<div class="stat report-difference"[^>]*>(.*?)<\/strong>/s)?.[1];
+    expect(card).toContain('เหลือเงินที่ใช้ได้');
+    expect(card).toContain(remaining);
+    expect(card).not.toContain('%');
   });
 
   it('ยังแสดงยอดจ่ายจริงเมื่อไม่มีงบ และแยกงบศูนย์ที่บันทึกไว้', () => {

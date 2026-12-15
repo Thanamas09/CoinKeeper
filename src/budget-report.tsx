@@ -14,11 +14,6 @@ export function budgetReport(data: Data, month: string) {
   return {budget, actual, difference, percent, entries};
 }
 
-const differenceBaht = new Intl.NumberFormat('th-TH', {maximumFractionDigits: 2});
-const percentage = new Intl.NumberFormat('th-TH', {
-  style: 'percent', signDisplay: 'exceptZero', minimumFractionDigits: 1, maximumFractionDigits: 1,
-});
-
 type Save = (next: Data, onError: (message: string) => void) => Promise<boolean>;
 
 function ExpenseList({data, entries}: {data: Data; entries: Entry[]}) {
@@ -182,7 +177,7 @@ export function BudgetReport({data, busy = false, save, initialMonth, onSetBudge
   const [month, setMonth] = useState(() => initialMonth ?? today().slice(0, 7));
   const [expanded, setExpanded] = useState(false);
   const [jump, setJump] = useState<{id: string} | null>(null);
-  const {budget, actual, difference, percent, entries} = budgetReport(data, month);
+  const {budget, actual, difference, entries} = budgetReport(data, month);
   const allocations = data.accountBudgets?.[month] ?? {};
   const byAccount = new Map<string | null, Entry[]>();
   for (const entry of entries) {
@@ -196,9 +191,7 @@ export function BudgetReport({data, busy = false, save, initialMonth, onSetBudge
     const amount = totals(byAccount.get(account.id) ?? []).expense - allocations[account.id];
     if (amount > (highestOverage?.amount ?? 0)) highestOverage = {id: account.id, name: account.name, amount};
   }
-  const status = difference === undefined ? 'ยังไม่ได้ตั้งงบ'
-    : difference > 0 ? 'เกินงบ' : difference < 0 ? 'ต่ำกว่างบ' : 'เท่างบ';
-  const rate = percent === undefined ? '' : ` (${percentage.format(percent / 100)})`;
+  const remaining = difference === undefined ? undefined : Math.max(0, -difference);
 
   return <div className="budget-report">
     <div className="period-row"><MonthPicker month={month} setMonth={next => {setMonth(next);setExpanded(false);setJump(null)}}/></div>
@@ -236,13 +229,9 @@ export function BudgetReport({data, busy = false, save, initialMonth, onSetBudge
           onClick={() => setExpanded(!expanded)}>{expanded ? 'ซ่อนรายการที่รวมในยอดจริง' : 'ดูรายการที่รวมในยอดจริง'} <ChevronDown size={14} aria-hidden="true"/></button>
       </div>
       <div className="stat report-difference" aria-live="polite">
-        <div className="stat-top">ผลต่างจากงบ<span className="stat-icon budget-icon"><ChartPie size={21}/></span></div>
-        {difference === undefined ? <p>{status}</p> : <>
-          <strong className={difference > 0 ? 'report-over' : 'report-green'}>
-            {status} {differenceBaht.format(Math.abs(difference) / 100)} บาท{rate}
-          </strong>
-          <small>ผลต่าง {difference > 0 ? '+' : ''}{money(difference)}</small>
-        </>}
+        <div className="stat-top">เหลือเงินที่ใช้ได้<span className="stat-icon budget-icon"><ChartPie size={21}/></span></div>
+        {remaining === undefined ? <p>ยังไม่ได้ตั้งงบ</p> :
+          <strong className={difference !== undefined && difference > 0 ? 'report-over' : 'report-green'}>{money(remaining)}</strong>}
       </div>
     </section>
     <section id="actual-entries" className="panel report-entries" hidden={!expanded} aria-labelledby="actual-entries-title">
