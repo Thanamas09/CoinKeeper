@@ -7,7 +7,7 @@ export const metadata: Metadata = {
   description: 'CoinKeeper สมุดบันทึกรายรับรายจ่ายส่วนตัว',
 };
 
-export const viewport: Viewport = { themeColor: '#167b63' };
+export const viewport: Viewport = { themeColor: '#375eed' };
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return <html lang="th" suppressHydrationWarning><body>{children}</body></html>;

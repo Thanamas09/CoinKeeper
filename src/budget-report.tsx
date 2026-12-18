@@ -229,7 +229,7 @@ export function BudgetReport({data, busy = false, save, initialMonth, onSetBudge
           onClick={() => setExpanded(!expanded)}>{expanded ? 'ซ่อนรายการที่รวมในยอดจริง' : 'ดูรายการที่รวมในยอดจริง'} <ChevronDown size={14} aria-hidden="true"/></button>
       </div>
       <div className="stat stat-income report-difference" aria-live="polite">
-        <div className="stat-top">เหลือเงินใช้เงิน<span className="stat-icon green"><ChartPie size={21}/></span></div>
+        <div className="stat-top">งบคงเหลือ<span className="stat-icon green"><ChartPie size={21}/></span></div>
         {remaining === undefined ? <p>ยังไม่ได้ตั้งงบ</p> :
           <strong>{money(remaining)}</strong>}
       </div>

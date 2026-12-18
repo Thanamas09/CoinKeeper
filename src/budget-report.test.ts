@@ -72,7 +72,7 @@ describe('Budget vs Actual', () => {
     expect(budgetReport(input, month)).toMatchObject({budget, difference, percent});
     const html = renderToStaticMarkup(createElement(BudgetReport, {data: input, initialMonth: month}));
     const card = html.match(/<div class="stat stat-income report-difference"[^>]*>(.*?)<\/strong>/s)?.[1];
-    expect(card).toContain('เหลือเงินใช้เงิน');
+    expect(card).toContain('งบคงเหลือ');
     expect(card).toContain(remaining);
     expect(card).not.toContain('%');
   });

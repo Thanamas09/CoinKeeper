@@ -1,7 +1,8 @@
-import {useState, type FormEvent, type ReactNode} from 'react';
-import {ArrowRightLeft, ChevronDown, Landmark, Plus, Trash2, X} from 'lucide-react';
+import {useState, type FormEvent} from 'react';
+import {ArrowRightLeft, ChevronDown, Landmark, Plus, Trash2} from 'lucide-react';
 import {allocateFunds, allocationGroups, balances, cents, dateLabel, decimal, legacyLabel, locationLabel, money, removeAccount, removeWallet, sameLocation, setAccountBalance, today, unallocated, defaultWalletKind, walletKinds,
   type Account, type Data, type Entry, type Location, type Pocket, type Transfer, type WalletKind} from './data';
+import {Dialog} from './dialog';
 import {AllocationPurposeManager, walletIcons} from './wallet-kinds';
 
 export function LocationFields({data,value,onChange,label='บัญชี',allowed,required=true}:{data:Data;value?:Location;
@@ -22,16 +23,6 @@ export function LocationFields({data,value,onChange,label='บัญชี',allo
       </select>
     </label>}
   </>;
-}
-
-function Dialog({title,close,error,children}:{title:string;close:()=>void;error:string;children:ReactNode}) {
-  return <div className="modal-backdrop" onClick={e => {if (e.target === e.currentTarget) close()}}>
-    <section className="modal" role="dialog" aria-modal="true" aria-label={title}>
-      <div className="panel-heading"><h2>{title}</h2><button className="icon" onClick={close} aria-label="ปิดหน้าต่าง"><X size={20}/></button></div>
-      {error && <p className="error" role="alert">{error}</p>}
-      {children}
-    </section>
-  </div>;
 }
 
 type Save = (next:Data,onError?:(message:string)=>void)=>Promise<boolean>;
@@ -56,7 +47,7 @@ export function TransferForm({data,item,source,defaultDate,close,save,busy,error
       if (await save({...data,transfers:item ? data.transfers.map(t => t.id === item.id ? value : t) : [...data.transfers,value]})) close();
     } catch (e) { setError((e as Error).message) }
   }
-  return <Dialog title={item ? 'แก้ไขการโอน' : 'โอนเงิน / ย้ายกระเป๋า'} close={close} error={error}>
+  return <Dialog busy={busy} title={item ? 'แก้ไขการโอน' : 'โอนเงิน / ย้ายกระเป๋า'} close={close} error={error}>
     <form onSubmit={submit}>
       <p className="help">เลือกกระเป๋าคนละใบในบัญชีเดียวกันเพื่อจัดสรรเงิน การโอนและจัดสรรเงินแสดงในประวัติบัญชี</p>
       <LocationFields data={data} value={from} onChange={setFrom} label="บัญชีต้นทาง" allowed={item?.from}/>
@@ -74,7 +65,7 @@ export function TransferForm({data,item,source,defaultDate,close,save,busy,error
   </Dialog>;
 }
 
-function AccountForm({item,currentBalance,commit,busy}:{item?:Account;currentBalance:number;commit:(a:Account,target?:number)=>Promise<void>;busy:boolean}) {
+export function AccountForm({item,currentBalance,commit,busy}:{item?:Account;currentBalance:number;commit:(a:Account,target?:number)=>Promise<void>;busy:boolean}) {
   const [name,setName] = useState(item?.name ?? '');
   const [color,setColor] = useState(item?.color ?? '#207d67');
   const [reset,setReset] = useState(false);
@@ -305,23 +296,23 @@ export function AccountsPage({data,save,ready,busy,defaultDate,openEntry,openTra
         <button className="text-button" disabled={!activeAccounts.length} onClick={() => openEntry(e)}>เลือกบัญชี</button>
       </div>)}
     </section>}
-    {editor?.type === 'account' && <Dialog title={editor.item ? 'แก้ไขบัญชี' : 'เพิ่มบัญชี'} close={() => setEditor(undefined)} error={formError}>
+    {editor?.type === 'account' && <Dialog busy={busy} title={editor.item ? 'แก้ไขบัญชี' : 'เพิ่มบัญชี'} close={() => setEditor(undefined)} error={formError}>
       <AccountForm item={editor.item} currentBalance={editor.item ? current.accounts.get(editor.item.id) ?? 0 : 0} busy={busy} commit={async (a,target) => {
         const next = target !== undefined ? setAccountBalance(data,a,target)
           : {...data,accounts:editor.item ? data.accounts.map(x => x.id === a.id ? a : x) : [...data.accounts,a]};
         if (await commit(next)) setSelected(a.id);
       }}/>
     </Dialog>}
-    {editor?.type === 'wallet' && <Dialog title={`ตั้งค่าหมวดหมู่ · ${editor.item.name}`} close={() => setEditor(undefined)} error={formError}>
+    {editor?.type === 'wallet' && <Dialog busy={busy} title={`ตั้งค่าหมวดหมู่ · ${editor.item.name}`} close={() => setEditor(undefined)} error={formError}>
       <WalletForm data={data} item={editor.item} busy={busy} commit={w => {
         void commit({...data,wallets:data.wallets.map(x => x.id === w.id ? w : x)});
       }}/>
     </Dialog>}
-    {editor?.type === 'allocation' && <Dialog title="จัดสรรเงิน" close={() => setEditor(undefined)} error={formError}>
+    {editor?.type === 'allocation' && <Dialog busy={busy} title="จัดสรรเงิน" close={() => setEditor(undefined)} error={formError}>
       <AllocationForm accounts={activeAccounts} kinds={kinds} available={current.available} busy={busy}
         startAccount={editor.accountId} startPurpose={editor.purposeId} commit={allocate}/>
     </Dialog>}
-    {editor?.type === 'purposes' && <Dialog title="จัดการวัตถุประสงค์" close={() => setEditor(undefined)} error={formError}>
+    {editor?.type === 'purposes' && <Dialog busy={busy} title="จัดการวัตถุประสงค์" close={() => setEditor(undefined)} error={formError}>
       <AllocationPurposeManager data={data} save={next => {
         setFormError('');
         return save(next,setFormError);
