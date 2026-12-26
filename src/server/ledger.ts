@@ -11,6 +11,8 @@ export class LedgerConflictError extends Error {
 
 export class InvalidLedgerError extends Error {}
 
+let walletKindMigrationVerified = false;
+
 type LedgerRows = {
   revision: number;
   custom_wallet_kinds?: WalletKind[];
@@ -83,12 +85,13 @@ export async function saveLedger(userId: string, raw: unknown, revision: number)
   const admin = getAdminClient();
   const requiresWalletKindMigration = data.customWalletKinds?.length ||
     [...data.accounts, ...data.wallets].some(row => row.walletKind && row.walletKind !== defaultWalletKind);
-  if (requiresWalletKindMigration) {
+  if (requiresWalletKindMigration && !walletKindMigrationVerified) {
     const { error } = await admin.from('ledger_revisions').select('custom_wallet_kinds').eq('user_id',userId).limit(0);
     if (error?.code === '42703' || error?.code === 'PGRST204') {
       throw new InvalidLedgerError('กรุณาอัปเดตฐานข้อมูล Cloud ด้วย coinkeeper-custom-wallet-kinds.sql ก่อนบันทึกการจัดสรรนี้');
     }
     if (error) throw new Error('Could not verify cloud wallet type storage');
+    walletKindMigrationVerified = true;
   }
   const payload = {
     custom_wallet_kinds: data.customWalletKinds ?? [],

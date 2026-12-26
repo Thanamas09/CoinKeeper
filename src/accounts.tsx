@@ -134,7 +134,7 @@ type Editor = {type:'account';item?:Account} | {type:'wallet';item:Pocket}
   | {type:'allocation';accountId?:string;purposeId?:string} | {type:'purposes'};
 
 export function AccountsPage({data,save,ready,busy,defaultDate,openEntry,openTransfer}:{data:Data;save:Save;ready:boolean;busy:boolean;defaultDate?:string;
-  openEntry:(e:Entry)=>void;openTransfer:(t?:Transfer,source?:Location)=>void}) {
+  openEntry:(e:Entry,bind?:boolean)=>void;openTransfer:(t?:Transfer,source?:Location)=>void}) {
   const [selected,setSelected] = useState('');
   const [selectedPurpose,setSelectedPurpose] = useState('');
   const [editor,setEditor] = useState<Editor>();
@@ -293,7 +293,7 @@ export function AccountsPage({data,save,ready,busy,defaultDate,openEntry,openTra
       {legacy.map(e => <div className="ledger-row" key={e.id}>
         <span>{data.categories.find(c => c.id === e.categoryId)?.name}<small className="muted">{dateLabel(e.date)}{e.description && ' · '+e.description}{e.note && ' · '+e.note}</small></span>
         <b className={e.type}>{money(e.type === 'expense' ? -e.amount : e.amount)}</b>
-        <button className="text-button" disabled={!activeAccounts.length} onClick={() => openEntry(e)}>เลือกบัญชี</button>
+        <button className="text-button" disabled={!activeAccounts.length} onClick={() => openEntry(e,true)}>เลือกบัญชี</button>
       </div>)}
     </section>}
     {editor?.type === 'account' && <Dialog busy={busy} title={editor.item ? 'แก้ไขบัญชี' : 'เพิ่มบัญชี'} close={() => setEditor(undefined)} error={formError}>

@@ -22,7 +22,7 @@ export async function PUT(request: Request) {
     return response({ error: 'ข้อมูลต้องอยู่ในรูปแบบ JSON' }, 415);
   }
   const origin = request.headers.get('origin');
-  if (origin && origin !== new URL(request.url).origin) {
+  if (origin !== new URL(request.url).origin) {
     return response({ error: 'คำขอมาจากเว็บไซต์อื่น' }, 403);
   }
 

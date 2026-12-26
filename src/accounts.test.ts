@@ -26,7 +26,7 @@ describe('บัญชี กระเป๋า และรายงาน', ()
     data.customWalletKinds = [{id:'travel',name:'เที่ยว',icon:'tag'}];
     data.wallets[0].walletKind = 'travel';
     const restored = mergeData(initial,validate(JSON.parse(JSON.stringify(data))));
-    expect(walletKinds(restored).map(kind => kind.name)).toEqual(['ใช้จ่าย','ฉุกเฉิน','เงินออม','หนี้','ฟุ่มเฟื่อย','เที่ยว']);
+    expect(walletKinds(restored).map(kind => kind.name)).toEqual(['ใช้จ่าย','ฉุกเฉิน','เงินออม','หนี้','ฟุ่มเฟือย','เที่ยว']);
     expect(allocationGroups(restored).map(group => [group.purpose.id,group.total])).toEqual([['travel',22500]]);
     expect(() => validate({...data,customWalletKinds:[]})).toThrow();
   });

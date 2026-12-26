@@ -12,7 +12,7 @@ const defaultWalletKinds:WalletKind[] = [
   {id:'reserve',name:'ฉุกเฉิน',icon:'shield'},
   {id:'savings',name:'เงินออม',icon:'piggyBank'},
   {id:'debt',name:'หนี้',icon:'receipt'},
-  {id:'splurge',name:'ฟุ่มเฟื่อย',icon:'shoppingBag'},
+  {id:'splurge',name:'ฟุ่มเฟือย',icon:'shoppingBag'},
 ];
 
 export function walletKinds(data:Pick<Data,'customWalletKinds'>) {
@@ -352,6 +352,13 @@ export async function readData():Promise<Data> {
   try { return validate((await database.get('state','data')) ?? initial); }
   finally { database.close(); }
 }
+function canonicalJson(value:unknown):string {
+  if (value === null || typeof value !== 'object') return JSON.stringify(value);
+  if (Array.isArray(value)) return '['+value.map(canonicalJson).join(',')+']';
+  const record = value as Record<string,unknown>;
+  const keys = Object.keys(record).filter(key => record[key] !== undefined).sort();
+  return '{'+keys.map(key => JSON.stringify(key)+':'+canonicalJson(record[key])).join(',')+'}';
+}
 export async function writeData(data:Data, expected?:Data) {
   const next = validate(data);
   const database = await db();
@@ -359,7 +366,7 @@ export async function writeData(data:Data, expected?:Data) {
     const tx = database.transaction('state','readwrite');
     if (expected) {
       const stored = (await tx.store.get('data')) ?? initial;
-      if (JSON.stringify(stored) !== JSON.stringify(expected)) {
+      if (canonicalJson(stored) !== canonicalJson(expected)) {
         await tx.done;
         throw Error('ข้อมูลเปลี่ยนจากอีกแท็บ กรุณารีเฟรชแล้วลองอีกครั้ง');
       }
