@@ -48,6 +48,7 @@ import { Planner } from './planner';
 import { BudgetReport } from './budget-report';
 import { MonthPicker } from './month-picker';
 import { RecurringPage } from './recurring';
+import { parseQuickEntry } from './quick-entry';
 import { useAuth, type AuthControls } from './use-auth';
 import { useLedger } from './use-ledger';
 import { BackupModal, BudgetModalForm, CategoriesModal } from './settings-modals';
@@ -113,6 +114,7 @@ function Workspace({
   const [description, setDescription] = useState('');
   const [place, setPlace] = useState<Location>();
   const [binding, setBinding] = useState(false);
+  const [quickText, setQuickText] = useState('');
   const [transfer, setTransfer] = useState<{ item?: Transfer; source?: Location }>();
   const [budget, setBudget] = useState('');
   const [menu, setMenu] = useState(false);
@@ -184,8 +186,24 @@ function Workspace({
     setCat(e?.categoryId || defaultCategory(k, next));
     setDate(e?.date || (demo ? demoDate : today()));
     setNote(e?.note || '');
+    setQuickText('');
     setError('');
     setModal('entry');
+  }
+
+  function applyQuickEntry() {
+    if (!quickText.trim()) return;
+    const parsed = parseQuickEntry(quickText, data, demo ? demoDate : today());
+    setKind(parsed.type);
+    if (parsed.amountText) setAmount(parsed.amountText);
+    if (parsed.description) setDescription(parsed.description);
+    if (parsed.date) setDate(parsed.date);
+    if (parsed.accountId) {
+      setPlace({ accountId: parsed.accountId, ...(parsed.walletId ? { walletId: parsed.walletId } : {}) });
+    }
+    setCat(parsed.categoryId ?? defaultCategory(parsed.type, parsed.accountId ? { accountId: parsed.accountId, walletId: parsed.walletId } : place));
+    setQuickText('');
+    setError('');
   }
 
   function changeKind(k: Kind) {
@@ -660,6 +678,31 @@ function Workspace({
           )}
           {modal === 'entry' && (
             <form className="entry-form" onSubmit={submitEntry}>
+              {!binding && !edit && (
+                <div className="quick-entry-bar">
+                  <input
+                    type="text"
+                    placeholder="พิมพ์ด่วน เช่น ข้าวกลางวัน 65 บาท เมื่อวาน"
+                    aria-label="พิมพ์ด่วนเพื่อเติมข้อมูลอัตโนมัติ"
+                    value={quickText}
+                    onChange={e => setQuickText(e.target.value)}
+                    onKeyDown={e => {
+                      if (e.key === 'Enter' && quickText.trim()) {
+                        e.preventDefault();
+                        applyQuickEntry();
+                      }
+                    }}
+                  />
+                  <button
+                    type="button"
+                    className="secondary"
+                    disabled={!quickText.trim()}
+                    onClick={applyQuickEntry}
+                  >
+                    เติมข้อมูล
+                  </button>
+                </div>
+              )}
               {!binding && (
                 <>
                   <div className="segmented">

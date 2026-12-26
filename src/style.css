@@ -681,4 +681,8 @@ body:has(dialog[open]){overflow:hidden}
 html.dark .recurring-badge.overdue,html.dark .recurring-badge.due{color:#ff7b89}
 html.dark .recurring-badge.soon{color:#fbbf24}
 .recurring-due{border-color:rgba(245,158,11,.45)}
+.quick-entry-bar{display:flex;gap:8px;margin-bottom:12px}
+.quick-entry-bar input{flex:1;min-width:0;padding:9px 12px;border-radius:10px;border:1px solid var(--line,var(--track));background:transparent;color:inherit;font:inherit}
+.quick-entry-bar button{white-space:nowrap}
+
 
