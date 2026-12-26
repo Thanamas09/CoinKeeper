@@ -28,9 +28,25 @@ export type Pocket = {id:string; accountId:string; name:string; categoryId?:stri
 type Movement = {id:string; amount:number; date:string; note:string};
 export type Entry = Movement & {categoryId:string; type:Kind; description?:string; accountId?:string; walletId?:string};
 export type Transfer = Movement & {from:Location; to:Location};
+export type RecurringFrequency = 'weekly' | 'monthly' | 'quarterly' | 'yearly';
+export const recurringFrequencies: readonly RecurringFrequency[] = ['weekly', 'monthly', 'quarterly', 'yearly'];
+export type RecurringItem = {
+  id: string;
+  name: string;
+  amount: number;
+  type: Kind;
+  categoryId: string;
+  accountId?: string;
+  walletId?: string;
+  frequency: RecurringFrequency;
+  nextDate: string;
+  active: boolean;
+  note?: string;
+};
 export type Data = {
   version:2; categories:Category[]; entries:Entry[]; budgets:Record<string,number>;
   customWalletKinds?:WalletKind[];
+  recurring?:RecurringItem[];
   accountBudgets?:Record<string,Record<string,number>>;
   accounts:Account[]; wallets:Pocket[]; transfers:Transfer[];
 };
@@ -96,6 +112,65 @@ export function totals(entries:Entry[]) {
 }
 
 export const sameLocation = (a:Location,b:Location) => a.accountId === b.accountId && a.walletId === b.walletId;
+export function monthlyEquivalent(item: Pick<RecurringItem, 'amount' | 'frequency'>): number {
+  switch (item.frequency) {
+    case 'weekly': return Math.round((item.amount * 52) / 12);
+    case 'monthly': return item.amount;
+    case 'quarterly': return Math.round(item.amount / 3);
+    case 'yearly': return Math.round(item.amount / 12);
+  }
+}
+
+export function advanceDate(dateStr: string, frequency: RecurringFrequency): string {
+  const [y, m, d] = dateStr.split('-').map(Number);
+  if (frequency === 'weekly') {
+    const next = new Date(Date.UTC(y, m - 1, d + 7));
+    return next.toISOString().slice(0, 10);
+  }
+  const monthsToAdd = frequency === 'monthly' ? 1 : frequency === 'quarterly' ? 3 : 12;
+  const totalMonths = y * 12 + (m - 1) + monthsToAdd;
+  const targetYear = Math.floor(totalMonths / 12);
+  const targetMonth = (totalMonths % 12) + 1;
+  const lastDay = new Date(Date.UTC(targetYear, targetMonth, 0)).getUTCDate();
+  const targetDay = Math.min(d, lastDay);
+  return `${String(targetYear).padStart(4, '0')}-${String(targetMonth).padStart(2, '0')}-${String(targetDay).padStart(2, '0')}`;
+}
+
+export function daysUntilDate(target: string, from = today()): number {
+  const [ty, tm, td] = target.split('-').map(Number);
+  const [fy, fm, fd] = from.split('-').map(Number);
+  return Math.round((Date.UTC(ty, tm - 1, td) - Date.UTC(fy, fm - 1, fd)) / 86_400_000);
+}
+
+export function dueRecurringItems(
+  items: readonly RecurringItem[] | undefined,
+  asOfDate = today(),
+  withinDays = 7,
+): RecurringItem[] {
+  if (!items?.length) return [];
+  return items
+    .filter(item => item.active && daysUntilDate(item.nextDate, asOfDate) <= withinDays)
+    .sort((a, b) => a.nextDate.localeCompare(b.nextDate));
+}
+
+export function applyRecurringItem(data: Data, itemId: string): Data {
+  const item = data.recurring?.find(r => r.id === itemId);
+  if (!item) throw Error('ไม่พบรายการประจำที่ต้องการบันทึก');
+  const entry: Entry = {
+    id: crypto.randomUUID(),
+    amount: item.amount,
+    categoryId: item.categoryId,
+    date: item.nextDate,
+    note: item.note ?? '',
+    type: item.type,
+    description: item.name,
+    ...(item.accountId ? { accountId: item.accountId, ...(item.walletId ? { walletId: item.walletId } : {}) } : {}),
+  };
+  const nextDate = advanceDate(item.nextDate, item.frequency);
+  const recurring = (data.recurring ?? []).map(r => (r.id === item.id ? { ...r, nextDate } : r));
+  return validate({ ...data, entries: [...data.entries, entry], recurring });
+}
+
 export function removeAccount(data:Data, accountId:string):Data {
   const accountBudgets = {...data.accountBudgets};
   for (const [month, allocations] of Object.entries(accountBudgets)) {
@@ -105,6 +180,7 @@ export function removeAccount(data:Data, accountId:string):Data {
     if (Object.keys(next).length) accountBudgets[month] = next;
     else delete accountBudgets[month];
   }
+  const recurring = data.recurring?.map(r => r.accountId === accountId ? {...r,accountId:undefined,walletId:undefined} : r);
   return {
     ...data,
     accounts:data.accounts.filter(a => a.id !== accountId),
@@ -112,17 +188,20 @@ export function removeAccount(data:Data, accountId:string):Data {
     entries:data.entries.map(e => e.accountId === accountId ? {...e,accountId:undefined,walletId:undefined} : e),
     transfers:data.transfers.filter(t => t.from.accountId !== accountId && t.to.accountId !== accountId),
     ...(data.accountBudgets ? {accountBudgets} : {}),
+    ...(recurring ? {recurring} : {}),
   };
 }
 
 export function removeWallet(data:Data, walletId:string):Data {
   const unassign = (place:Location):Location => place.walletId === walletId ? {accountId:place.accountId} : place;
+  const recurring = data.recurring?.map(r => r.walletId === walletId ? {...r,walletId:undefined} : r);
   return {
     ...data,
     wallets:data.wallets.filter(w => w.id !== walletId),
     entries:data.entries.map(e => e.walletId === walletId ? {...e,walletId:undefined} : e),
     transfers:data.transfers.map(t => ({...t,from:unassign(t.from),to:unassign(t.to)}))
       .filter(t => !sameLocation(t.from,t.to)),
+    ...(recurring ? {recurring} : {}),
   };
 }
 
@@ -288,8 +367,31 @@ export function validate(raw:unknown):Data {
       }
     }
   }
+  const recurringRaw = legacy ? undefined : source.recurring;
+  let recurring:RecurringItem[] | undefined;
+  if (recurringRaw !== undefined) {
+    if (!Array.isArray(recurringRaw) || recurringRaw.length > 1000) invalid();
+    recurring = recurringRaw.map(r => {
+      if (!r) invalid();
+      const {id,name,amount,type,categoryId,accountId,walletId,frequency,nextDate,active,note} = r;
+      return {
+        id,name,amount,type,categoryId,frequency,nextDate,active,
+        ...(accountId !== undefined ? {accountId} : {}),
+        ...(walletId !== undefined ? {walletId} : {}),
+        ...(note !== undefined ? {note} : {}),
+      };
+    });
+    index(recurring,r =>
+      validName(r.name) && validAmount(r.amount) && isKind(r.type)
+      && categoryMap.get(r.categoryId)?.type === r.type
+      && recurringFrequencies.includes(r.frequency)
+      && validDate(r.nextDate) && typeof r.active === 'boolean'
+      && (r.note === undefined || (typeof r.note === 'string' && r.note.length <= 1000))
+      && (r.accountId === undefined ? r.walletId === undefined : validLocation({accountId:r.accountId,walletId:r.walletId})));
+  }
   const result:Data = {version:2,categories,entries,budgets,accounts,wallets,transfers,
     ...(customWalletKinds?.length ? {customWalletKinds} : {}),
+    ...(recurring?.length ? {recurring} : {}),
     ...(accountBudgets && Object.keys(accountBudgets).length ? {accountBudgets} : {})};
   const current = balances(result);
   for (const a of accounts) checkFunds(result,{accountId:a.id},current);
@@ -321,12 +423,14 @@ export function mergeData(current:Data, incoming:Data):Data {
   }
   const wallets = incoming.wallets.map(w => ({...w,categoryId:w.categoryId ? categoryIds.get(w.categoryId) : undefined}));
   const entries = incoming.entries.map(e => ({...e,categoryId:categoryIds.get(e.categoryId)!}));
+  const recurring = (incoming.recurring ?? []).map(r => ({...r,categoryId:categoryIds.get(r.categoryId)!}));
   const accountBudgets = {...incoming.accountBudgets};
   for (const month of Object.keys(current.budgets)) delete accountBudgets[month];
   Object.assign(accountBudgets,current.accountBudgets);
   return validate({
     version:2,categories,
     customWalletKinds:combine(current.customWalletKinds ?? [],incoming.customWalletKinds ?? []),
+    recurring:combine(current.recurring ?? [],recurring),
     accounts:combine(current.accounts,incoming.accounts),
     wallets:combine(current.wallets,wallets,(a,b) => a.accountId === b.accountId),
     entries:combine(current.entries,entries),

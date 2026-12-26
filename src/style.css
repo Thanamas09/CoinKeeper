@@ -672,3 +672,13 @@ body:has(dialog[open]){overflow:hidden}
 @media(prefers-reduced-motion:reduce){
   *,*::before,*::after{transition:none!important}
 }
+.recurring-page{display:grid;gap:18px}
+.recurring-list{margin-top:8px}
+.recurring-row.is-paused{opacity:.65}
+.recurring-badge{display:inline-block;padding:2px 8px;border-radius:999px;font-size:.75rem;font-weight:600;vertical-align:middle;background:var(--track);color:var(--muted)}
+.recurring-badge.overdue,.recurring-badge.due{background:rgba(220,53,69,.14);color:#d9384a}
+.recurring-badge.soon{background:rgba(245,158,11,.16);color:#b45309}
+html.dark .recurring-badge.overdue,html.dark .recurring-badge.due{color:#ff7b89}
+html.dark .recurring-badge.soon{color:#fbbf24}
+.recurring-due{border-color:rgba(245,158,11,.45)}
+

@@ -5,6 +5,7 @@ import {
   ArrowRightLeft,
   ArrowUpRight,
   Calculator,
+  CalendarClock,
   ChartNoAxesCombined,
   ChartPie,
   Check,
@@ -46,6 +47,7 @@ import { AccountForm, AccountsPage, LocationFields, TransferForm } from './accou
 import { Planner } from './planner';
 import { BudgetReport } from './budget-report';
 import { MonthPicker } from './month-picker';
+import { RecurringPage } from './recurring';
 import { useAuth, type AuthControls } from './use-auth';
 import { useLedger } from './use-ledger';
 import { BackupModal, BudgetModalForm, CategoriesModal } from './settings-modals';
@@ -53,6 +55,7 @@ import demoData from '../demo/chula-student-november-2026.json';
 
 const accountsPage = 'บัญชีและกระเป๋า';
 const budgetReportPage = 'Budget vs Actual';
+const recurringPage = 'รายการประจำ';
 const plannerPage = 'เครื่องคิดเลข';
 const demoDate = '2026-11-20';
 const demoMonth = demoDate.slice(0, 7);
@@ -269,6 +272,7 @@ function Workspace({
     { label: 'ภาพรวม', Icon: LayoutDashboard },
     { label: 'รายการทั้งหมด', Icon: ReceiptText },
     { label: accountsPage, Icon: Wallet },
+    { label: recurringPage, Icon: CalendarClock },
     { label: 'งบประมาณ', Icon: ChartPie },
     { label: budgetReportPage, Icon: ChartNoAxesCombined },
     { label: plannerPage, Icon: Calculator },
@@ -319,7 +323,7 @@ function Workspace({
   );
   const links = navItems.map(({ label, Icon }, i) => (
     <Fragment key={label}>
-      {i === 4 && <span className="nav-caption">เครื่องมือ</span>}
+      {i === 5 && <span className="nav-caption">เครื่องมือ</span>}
       <button
         aria-current={page === label ? 'page' : undefined}
         onClick={() => (label === 'รายการทั้งหมด' ? history() : navigate(label))}
@@ -510,6 +514,15 @@ function Workspace({
                   save={saveWithNotice}
                   initialMonth={month}
                   onSetBudget={openBudget}
+                />
+              )}
+              {page === recurringPage && (
+                <RecurringPage
+                  data={data}
+                  busy={busy}
+                  save={saveWithNotice}
+                  defaultDate={demo ? demoDate : undefined}
+                  setNotice={setNotice}
                 />
               )}
               {page === plannerPage && (

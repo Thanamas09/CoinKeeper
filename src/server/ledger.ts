@@ -1,6 +1,6 @@
 import 'server-only';
 
-import { defaultWalletKind, initial, validate, type Data, type Kind, type WalletKind } from '../data';
+import { defaultWalletKind, initial, validate, type Data, type Kind, type RecurringItem, type WalletKind } from '../data';
 import { getAdminClient } from './supabase-admin';
 
 export class LedgerConflictError extends Error {
@@ -12,10 +12,12 @@ export class LedgerConflictError extends Error {
 export class InvalidLedgerError extends Error {}
 
 let walletKindMigrationVerified = false;
+let recurringMigrationVerified = false;
 
 type LedgerRows = {
   revision: number;
   custom_wallet_kinds?: WalletKind[];
+  recurring_items?: RecurringItem[];
   categories: { id: string; name: string; kind: Kind }[];
   accounts: {
     id: string; name: string; color: string; opening_satang: number;
@@ -47,6 +49,7 @@ export async function loadLedger(userId: string): Promise<{ data: Data; revision
   const data = validate({
     version: 2,
     customWalletKinds: rows.custom_wallet_kinds,
+    recurring: rows.recurring_items,
     categories: rows.revision === 0 && rows.categories.length === 0
       ? initial.categories
       : rows.categories.map(c => ({ id: c.id, name: c.name, type: c.kind })),
@@ -93,8 +96,17 @@ export async function saveLedger(userId: string, raw: unknown, revision: number)
     if (error) throw new Error('Could not verify cloud wallet type storage');
     walletKindMigrationVerified = true;
   }
+  if (data.recurring?.length && !recurringMigrationVerified) {
+    const { error } = await admin.from('ledger_revisions').select('recurring_items').eq('user_id',userId).limit(0);
+    if (error?.code === '42703' || error?.code === 'PGRST204') {
+      throw new InvalidLedgerError('กรุณาอัปเดตฐานข้อมูล Cloud ด้วย coinkeeper-recurring.sql ก่อนบันทึกรายการประจำ');
+    }
+    if (error) throw new Error('Could not verify cloud recurring storage');
+    recurringMigrationVerified = true;
+  }
   const payload = {
     custom_wallet_kinds: data.customWalletKinds ?? [],
+    recurring_items: data.recurring ?? [],
     categories: data.categories.map((c, sort_order) => ({ id: c.id, name: c.name, kind: c.type, sort_order })),
     accounts: data.accounts.map((a, sort_order) => ({
       id: a.id, name: a.name, color: a.color, opening_satang: a.opening,
